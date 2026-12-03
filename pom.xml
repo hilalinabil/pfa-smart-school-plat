@@ -18,6 +18,7 @@
         <module>platform/config-server</module>
         <module>platform/discovery-server</module>
         <module>platform/api-gateway</module>
-        <module>services/sample-service</module>
+        <module>services/identity-service</module>
+        <module>services/user-service</module>
     </modules>
 </project>

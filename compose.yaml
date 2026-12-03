@@ -3,7 +3,7 @@
 #
 # Startup order (depends_on + healthchecks):
 #   postgres, kafka (+ kafka-init) -> config-server -> discovery-server
-#   -> api-gateway, sample-service -> nginx
+#   -> api-gateway, identity-service -> user-service -> nginx
 #
 # Host ports: only Nginx (80) is part of the platform contract. The others are
 # published on 127.0.0.1 for development only and must not be exposed elsewhere.
@@ -24,6 +24,9 @@ x-spring-client-env: &spring-client-env
   SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
   CONFIG_SERVER_URL: ${CONFIG_SERVER_URL}
   EUREKA_URL: ${EUREKA_URL}
+
+x-kafka-client-env: &kafka-client-env
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
 
 services:
 
@@ -187,6 +190,8 @@ services:
     environment:
       <<: *spring-client-env
       SERVER_PORT: 8080
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_JWKS_URI: ${JWT_JWKS_URI}
     ports:
       - "127.0.0.1:8080:8080"   # development only; clients go through Nginx
     deploy:
@@ -194,25 +199,71 @@ services:
         limits:
           memory: 512m
 
-  # THROWAWAY: delete with services/sample-service when identity-service exists (Phase 3).
-  sample-service:
+  # ---------------------------------------------------------------- business services
+
+  # Two replicas: they share the signing key (stored in identity_db) and are reached only
+  # through the gateway (lb://identity-service) or, for JWKS, by Docker DNS on the network.
+  identity-service:
     <<: *spring-service
-    build: ./services/sample-service
-    image: university-platform/sample-service:local
+    build: ./services/identity-service
+    image: university-platform/identity-service:local
     depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       config-server:
         condition: service_healthy
       discovery-server:
         condition: service_healthy
     environment:
-      <<: *spring-client-env
-      SERVER_PORT: 8090
-    # No container_name and no host port: two replicas, reached only through the gateway.
+      <<: [*spring-client-env, *kafka-client-env]
+      SERVER_PORT: 8081
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      IDENTITY_DB_NAME: ${IDENTITY_DB_NAME}
+      IDENTITY_DB_USER: ${IDENTITY_DB_USER}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL}
+      JWT_REFRESH_TOKEN_TTL: ${JWT_REFRESH_TOKEN_TTL}
+      ACTIVATION_LINK_BASE_URL: ${ACTIVATION_LINK_BASE_URL}
     deploy:
       replicas: 2
       resources:
         limits:
-          memory: 384m
+          memory: 512m
+
+  user-service:
+    <<: *spring-service
+    build: ./services/user-service
+    image: university-platform/user-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy   # JWKS for token verification; consumes UserRegistered
+    environment:
+      <<: [*spring-client-env, *kafka-client-env]
+      SERVER_PORT: 8088
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      USER_DB_NAME: ${USER_DB_NAME}
+      USER_DB_USER: ${USER_DB_USER}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_JWKS_URI: ${JWT_JWKS_URI}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL}
+    deploy:
+      resources:
+        limits:
+          memory: 512m
 
   # ---------------------------------------------------------------- edge
 

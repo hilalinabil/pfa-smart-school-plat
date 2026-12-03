@@ -22,15 +22,35 @@ class RouteConfigurationTests {
     private RouteLocator routeLocator;
 
     @Test
-    void sampleRouteTargetsSampleServiceThroughLoadBalancer() {
+    void identityRouteTargetsIdentityServiceThroughLoadBalancer() {
         Route route = routeLocator.getRoutes()
-                .filter(r -> r.getId().equals("sample-service"))
+                .filter(r -> r.getId().equals("identity-service"))
                 .blockFirst();
 
         assertThat(route).isNotNull();
-        assertThat(route.getUri()).isEqualTo(URI.create("lb://sample-service"));
-        assertThat(matches(route, "/api/v1/sample/ping")).isTrue();
-        assertThat(matches(route, "/api/v1/documents")).isFalse();
+        assertThat(route.getUri()).isEqualTo(URI.create("lb://identity-service"));
+        assertThat(matches(route, "/api/v1/auth/login")).isTrue();
+        assertThat(matches(route, "/api/v1/access/roles")).isTrue();
+        assertThat(matches(route, "/api/v1/users")).isFalse();
+        // The JWKS endpoint is internal: no route exposes it.
+        assertThat(matches(route, "/.well-known/jwks.json")).isFalse();
+    }
+
+    @Test
+    void userRouteTargetsUserService() {
+        Route route = routeLocator.getRoutes()
+                .filter(r -> r.getId().equals("user-service"))
+                .blockFirst();
+
+        assertThat(route).isNotNull();
+        assertThat(route.getUri()).isEqualTo(URI.create("lb://user-service"));
+        assertThat(matches(route, "/api/v1/users/me")).isTrue();
+    }
+
+    @Test
+    void sampleServiceRouteIsGone() {
+        assertThat(routeLocator.getRoutes().map(Route::getId).collectList().block())
+                .doesNotContain("sample-service");
     }
 
     @Test

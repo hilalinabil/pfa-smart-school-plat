@@ -1,0 +1,30 @@
+# Test configuration: replaces src/main/resources/application.yml on the test classpath,
+# so tests never contact a Config Server, Eureka or the Identity & Access Service.
+# PostgreSQL and Kafka come from Testcontainers; tokens are signed with a test key
+# (TestTokens), whose JwtDecoder replaces the JWKS-based one.
+spring:
+  application:
+    name: user-service
+  cloud:
+    config:
+      enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+
+eureka:
+  client:
+    enabled: false
+
+users:
+  bootstrap-admin:
+    email: bootstrap.admin@univ.test
+    first-name: Platform
+    last-name: Administrator
+    role-id: a0000000-0000-4000-8000-000000000004
+  outbox:
+    poll-interval: 200ms

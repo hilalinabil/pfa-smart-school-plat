@@ -4,7 +4,8 @@
 > knowledge management, AI-powered question answering, and
 > administrative service workflows.
 
-**Project status:** In planning / initial development\
+**Project status:** In development: platform foundation (Phase 2) and
+Identity & Access + User Profile services (Phase 3) implemented\
 **Project type:** Academic software engineering project\
 **Proposed architecture:** Microservices — an Angular frontend behind an
 Nginx edge proxy and a Spring Cloud API gateway with service discovery,
@@ -913,11 +914,34 @@ real credentials.
 
 ### Start the full platform
 
-Once `compose.yaml` is implemented:
+``` bash
+docker compose up -d --build
+```
+
+### First sign-in
+
+There is no self-registration (README §7.4). At startup, user-service
+registers the first administrator from `BOOTSTRAP_ADMIN_EMAIL` through the
+normal flow; in the `dev` profile identity-service writes the activation
+link to its log, because the Notification Service does not exist yet:
 
 ``` bash
-docker compose up -d
+docker compose logs identity-service | grep "activation link"
 ```
+
+Activate the account with the `token` from that link, then sign in:
+
+``` bash
+curl -X POST http://localhost/api/v1/auth/activate -H 'Content-Type: application/json' \
+     -d '{"token":"<token>","password":"<at least 10 characters>"}'
+curl -X POST http://localhost/api/v1/auth/login -H 'Content-Type: application/json' \
+     -d '{"email":"admin@univ.local","password":"<password>"}'
+```
+
+Use the returned `accessToken` as `Authorization: Bearer <token>` to
+register users (`POST /api/v1/users`) and manage roles
+(`/api/v1/access/**`). Endpoint lists: `services/*/README.md`; event
+schemas: `contracts/events/`.
 
 Start only the infrastructure and platform services (useful when running
 one business service from your IDE, which then registers in Eureka like
@@ -1122,7 +1146,7 @@ at a time so that the platform stays runnable at the end of each phase.
 |---|---|---|
 | 1. Requirements and design | Use cases, roles, domain model, bounded contexts, service boundaries, API and event contracts | Validated functional and technical design |
 | 2. Platform foundation | Monorepo, Config Server, Discovery Server, API Gateway, Nginx edge, PostgreSQL with per-service databases, Kafka, file storage volumes, Prometheus, Grafana, CI skeleton, a throwaway sample service proving discovery and load balancing | Whole platform running in Docker; a new service only needs code and configuration |
-| 3. Identity & Access and User Profile services | Authentication, JWT issuance, JWKS, permission catalogue, dynamic roles and assignments, user registration and profiles, token verification in the service template | Secured foundation reused by every service |
+| 3. Identity & Access and User Profile services ✅ | Authentication, JWT issuance, JWKS, permission catalogue, dynamic roles and assignments, user registration and profiles, token verification in the service template | Secured foundation reused by every service |
 | 4. Document Service | Upload, metadata, categories, `DocumentStorage` with `LocalFileStorage`, outbox publishing | Usable document repository |
 | 5. AI context: RAG foundation | Ingestion Worker (extraction, chunking, embeddings, pgvector), AI Service retrieval with access filtering | Documents indexed asynchronously and retrievable |
 | 6. Assistant Service | Conversations, LLM integration, prompts, source references, timeouts and failure handling | Conversational assistant |

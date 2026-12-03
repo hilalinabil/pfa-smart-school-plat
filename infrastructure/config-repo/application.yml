@@ -34,6 +34,21 @@ logging:
 server:
   shutdown: graceful
 
+# Kafka clients (services that use Kafka only; ignored by the others).
+# Payloads are JSON strings in the common envelope (README §5 "Event contracts").
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      auto-offset-reset: earliest
+      properties:
+        # Only read events whose producer transaction committed (none use transactions yet).
+        isolation.level: read_committed
+
 ---
 # Development: short intervals so registration, removal and load-balancer
 # changes are visible within seconds instead of minutes.

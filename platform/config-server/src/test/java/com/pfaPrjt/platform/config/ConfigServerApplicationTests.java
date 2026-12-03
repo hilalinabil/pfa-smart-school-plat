@@ -30,6 +30,6 @@ class ConfigServerApplicationTests {
                 .andExpect(jsonPath("$.name").value("api-gateway"))
                 .andExpect(content().string(containsString("api-gateway.yml")))
                 .andExpect(content().string(containsString("application.yml")))
-                .andExpect(content().string(containsString("lb://sample-service")));
+                .andExpect(content().string(containsString("lb://identity-service")));
     }
 }

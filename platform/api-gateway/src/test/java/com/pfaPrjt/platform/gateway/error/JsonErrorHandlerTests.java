@@ -9,7 +9,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * Real gateway with the real routes and no service instances: an unknown path
- * gives a JSON 404 and a known route without instances gives a JSON 503.
+ * gives a JSON 404, a known route without instances gives a JSON 503, and a
+ * protected route without a token gives a JSON 401 (JwtPreCheckFilter).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -20,7 +21,8 @@ class JsonErrorHandlerTests {
 
     @Test
     void unavailableServiceReturnsUniformJson503() {
-        client.get().uri("/api/v1/documents")
+        // Public path: passes the JWT pre-check, then finds no identity-service instance.
+        client.post().uri("/api/v1/auth/login")
                 .header("X-Request-Id", "test-503")
                 .exchange()
                 .expectStatus().isEqualTo(503)
@@ -31,8 +33,22 @@ class JsonErrorHandlerTests {
                 .jsonPath("$.status").isEqualTo(503)
                 .jsonPath("$.error").isEqualTo("Service Unavailable")
                 .jsonPath("$.message").isNotEmpty()
-                .jsonPath("$.path").isEqualTo("/api/v1/documents")
+                .jsonPath("$.path").isEqualTo("/api/v1/auth/login")
                 .jsonPath("$.requestId").isEqualTo("test-503");
+    }
+
+    @Test
+    void protectedRouteWithoutTokenReturnsUniformJson401() {
+        client.get().uri("/api/v1/documents")
+                .header("X-Request-Id", "test-401")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+                .expectHeader().valueEquals("X-Request-Id", "test-401")
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(401)
+                .jsonPath("$.message").isEqualTo("Missing access token.")
+                .jsonPath("$.requestId").isEqualTo("test-401");
     }
 
     @Test

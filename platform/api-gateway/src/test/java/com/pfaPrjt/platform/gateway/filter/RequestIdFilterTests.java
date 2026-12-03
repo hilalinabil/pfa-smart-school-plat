@@ -19,7 +19,7 @@ class RequestIdFilterTests {
     @Test
     void propagatesExistingRequestId() {
         MockServerWebExchange exchange = MockServerWebExchange.from(
-                MockServerHttpRequest.get("/api/v1/sample/ping").header(RequestIdFilter.HEADER, "test-123"));
+                MockServerHttpRequest.get("/api/v1/users/me").header(RequestIdFilter.HEADER, "test-123"));
         AtomicReference<ServerWebExchange> downstream = new AtomicReference<>();
 
         filter.filter(exchange, capture(downstream)).block();
@@ -30,7 +30,7 @@ class RequestIdFilterTests {
 
     @Test
     void generatesRequestIdWhenMissing() {
-        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/sample/ping"));
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/users/me"));
         AtomicReference<ServerWebExchange> downstream = new AtomicReference<>();
 
         filter.filter(exchange, capture(downstream)).block();

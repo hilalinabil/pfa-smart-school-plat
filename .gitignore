@@ -38,3 +38,9 @@ HELP.md
 
 ### OS ###
 .DS_Store
+
+### Private project notes (tracking for the developer and AI agents; never pushed) ###
+.project-notes/
+
+# Local manual test checklist (not pushed)
+MANUAL_TEST.md

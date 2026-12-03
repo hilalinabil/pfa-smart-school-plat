@@ -10,6 +10,7 @@ REPLICATION="${KAFKA_TOPIC_REPLICATION_FACTOR:-1}"
 for topic in \
   identity.events \
   user.events \
+  notification.commands \
   document.events \
   document.processing.results \
   request.events \
@@ -17,6 +18,15 @@ for topic in \
 do
   /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
     --topic "$topic" --partitions "$PARTITIONS" --replication-factor "$REPLICATION"
+done
+
+# Dead-letter topics: <source topic>.<consumer group>.dlt (messages a consumer gave up on).
+for topic in \
+  user.events.identity-service.dlt \
+  identity.events.user-service.dlt
+do
+  /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
+    --topic "$topic" --partitions 1 --replication-factor "$REPLICATION"
 done
 
 echo "Topics:"
