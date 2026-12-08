@@ -23,6 +23,14 @@ public class Credential {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Failed sign-ins since the last successful one. */
+    @Column(name = "failed_attempts", nullable = false)
+    private int failedAttempts;
+
+    /** Sign-in is refused until this time, even with the right password. */
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
+
     protected Credential() {
     }
 
@@ -35,6 +43,24 @@ public class Credential {
     public void changePassword(String passwordHash, Instant now) {
         this.passwordHash = passwordHash;
         this.updatedAt = now;
+    }
+
+    public boolean isLocked(Instant now) {
+        return lockedUntil != null && lockedUntil.isAfter(now);
+    }
+
+    /** Counts a failed sign-in and returns the new total. */
+    public int recordFailedAttempt() {
+        return ++failedAttempts;
+    }
+
+    public void lockUntil(Instant until) {
+        this.lockedUntil = until;
+    }
+
+    public void recordSuccessfulSignIn() {
+        this.failedAttempts = 0;
+        this.lockedUntil = null;
     }
 
     public UUID getAccountId() {

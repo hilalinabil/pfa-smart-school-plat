@@ -23,4 +23,9 @@ public interface ActivationTokenRepository extends JpaRepository<ActivationToken
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update ActivationToken t set t.usedAt = :now where t.accountId = :accountId and t.usedAt is null")
     int invalidateAllOfAccount(UUID accountId, Instant now);
+
+    /** Links that expired or were used before the given time; they can never be used again. */
+    @Modifying
+    @Query("delete from ActivationToken t where t.expiresAt < :before or t.usedAt < :before")
+    int deleteDeadBefore(Instant before);
 }

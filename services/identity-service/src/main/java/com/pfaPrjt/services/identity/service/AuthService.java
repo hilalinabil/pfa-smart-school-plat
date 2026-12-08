@@ -1,6 +1,7 @@
 package com.pfaPrjt.services.identity.service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,6 +43,7 @@ public class AuthService {
     private final AccessTokenIssuer accessTokenIssuer;
     private final PasswordEncoder passwordEncoder;
     private final IdentityProperties.Jwt settings;
+    private final IdentityProperties.LoginLockout lockout;
     private final Clock clock;
     /** Compared against when the account does not exist, so response time does not reveal it. */
     private final String dummyHash;
@@ -57,26 +59,53 @@ public class AuthService {
         this.accessTokenIssuer = accessTokenIssuer;
         this.passwordEncoder = passwordEncoder;
         this.settings = properties.jwt();
+        this.lockout = properties.loginLockout();
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode(SecureTokens.newToken());
     }
 
-    @Transactional
+    /**
+     * Repeated failures lock the account temporarily (see {@link IdentityProperties.LoginLockout}).
+     * A locked account gets the same 401 as a wrong password, even with the right one, so the
+     * response never tells whether an email exists or is locked. Attempts during a lock are not
+     * counted, so an attacker cannot keep extending it. The counter is committed even though the
+     * call then fails with 401.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
     public TokenResponse login(String email, String password) {
+        Instant now = clock.instant();
         Optional<Account> found = accounts.findByEmailIgnoreCase(email.trim());
-        Optional<Credential> credential = found.flatMap(account -> credentials.findById(account.getId()));
+        Optional<Credential> credential = found.flatMap(account -> credentials.findByIdForUpdate(account.getId()));
         String hash = credential.map(Credential::getPasswordHash).orElse(dummyHash);
         boolean matches = passwordEncoder.matches(password, hash);
-        if (credential.isEmpty() || !matches) {
+        if (credential.isEmpty()) {
+            throw ApiException.unauthorized(INVALID_CREDENTIALS);
+        }
+        Credential stored = credential.get();
+        if (stored.isLocked(now)) {
+            throw ApiException.unauthorized(INVALID_CREDENTIALS);
+        }
+        if (!matches) {
+            recordFailure(stored, now);
             throw ApiException.unauthorized(INVALID_CREDENTIALS);
         }
         Account account = found.get();
         if (account.getStatus() == AccountStatus.DEACTIVATED) {
             throw ApiException.forbidden("This account is deactivated. Contact an administrator.");
         }
-        Instant now = clock.instant();
+        stored.recordSuccessfulSignIn();
         log.info("Account {} signed in", account.getId());
         return issueTokens(account, UUID.randomUUID(), now).response();
+    }
+
+    private void recordFailure(Credential credential, Instant now) {
+        int failures = credential.recordFailedAttempt();
+        Duration delay = lockout.delayAfter(failures);
+        if (!delay.isZero()) {
+            credential.lockUntil(now.plus(delay));
+            log.warn("Account {} locked for {} after {} failed sign-ins in a row",
+                    credential.getAccountId(), delay, failures);
+        }
     }
 
     /**

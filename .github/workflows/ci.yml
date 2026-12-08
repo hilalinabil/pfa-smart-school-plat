@@ -1,0 +1,46 @@
+# Continuous integration: builds every module and runs all tests (same command as locally).
+# Testcontainers starts PostgreSQL and Kafka in Docker, which GitHub's Ubuntu runners provide.
+name: CI
+
+on:
+  push:
+    paths-ignore: ['**.md']
+  pull_request:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:            # manual "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test (./mvnw verify)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Set up Java 21 (Temurin, same as the Dockerfiles)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven            # reuses downloaded dependencies between runs
+
+      - name: Build and run all tests
+        run: ./mvnw -B -ntp verify
+
+      - name: Keep the test reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: '**/target/surefire-reports/'
+          retention-days: 7

@@ -7,6 +7,10 @@ Answers *"who is this and what may they do?"* (README §5, §8). Port **8081**, 
 
 - Accounts (ID = user ID from user-service), credentials (BCrypt), activation links.
 - Sign-in, token refresh with rotation and reuse detection, sign-out, password change.
+- Temporary lock after 5 failed sign-ins in a row: 1 min, doubling per further failure, max 30 min
+  (`identity.login-lockout.*`). A locked account gets the same 401 as a wrong password.
+- Nightly cleanup of refresh tokens and activation links dead for more than 7 days
+  (`identity.token-cleanup.cron`).
 - Access tokens: RS256 JWT with `sub`, `email`, `roles` (display only), `perms`, `scopes`
   (README §8.1). Signing key stored in `identity_db`, shared by all replicas.
 - JWKS endpoint for every other service and the gateway.
