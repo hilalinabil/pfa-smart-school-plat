@@ -1,0 +1,27 @@
+Guide de la bibliothèque universitaire
+======================================
+Université Exemple
+Document fictif créé pour le développement de la plateforme. Ne pas utiliser comme référence officielle.
+
+
+Horaires
+--------
+La bibliothèque centrale est ouverte du lundi au vendredi de 8 h à 20 h et le samedi de 9 h à 13 h. Pendant les sessions d'examens, elle ferme à 22 h du lundi au vendredi.
+
+
+Prêt
+----
+- Licence : 4 documents pour 15 jours.
+- Master et cycle ingénieur : 6 documents pour 21 jours.
+- Un prêt peut être prolongé une fois, en ligne, si le document n'est pas réservé.
+- Retard : suspension du prêt d'un jour par jour de retard.
+
+Ressources numériques
+---------------------
+Les bases de données et revues en ligne sont accessibles depuis le campus et, à distance, avec le compte de la plateforme.
+
+
+Salles de travail en groupe
+---------------------------
+Huit salles de 6 places se réservent en ligne, pour 2 heures maximum par jour et par groupe.
+

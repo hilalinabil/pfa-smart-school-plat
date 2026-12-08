@@ -1,0 +1,20 @@
+Planning des surveillances - Département informatique
+=====================================================
+Université Exemple
+Document fictif créé pour le développement de la plateforme. Ne pas utiliser comme référence officielle.
+
+Document interne au département informatique. Ne pas diffuser aux étudiants.
+
+
+Principes
+---------
+- Chaque enseignant assure au minimum 4 surveillances par session.
+- Deux surveillants par salle de 40 places, trois pour l'amphithéâtre A.
+- Les échanges de surveillance se font par courriel à surveillances.info@univ-exemple.example au plus tard 72 heures avant l'épreuve.
+
+Session de janvier 2027 (extrait)
+---------------------------------
+- 11 janvier, 9 h - Algorithmique avancée - Amphi A - Pr. Benali, Dr. Moreau, Dr. Haddad.
+- 12 janvier, 14 h - Bases de données - Salle B12 - Dr. Laurent, Dr. Ait Ouali.
+- 14 janvier, 9 h - Réseaux - Salle B14 - Pr. Kettani, Dr. Moreau.
+- 18 janvier, 9 h - Génie logiciel - Amphi A - Dr. Haddad, Dr. Laurent, Pr. Benali.

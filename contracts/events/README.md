@@ -13,7 +13,7 @@ Every message value is a JSON object:
 | `eventType` | string | E.g. `UserRegistered`. Consumers ignore types they do not use. |
 | `eventVersion` | integer | Version of the payload schema of this `eventType`. Currently `1`. |
 | `occurredAt` | ISO-8601 instant | When the change was committed (UTC). |
-| `producer` | string | Service ID of the publisher, e.g. `user-service`. |
+| `producer` | string | Service ID of the publisher, e.g. `user-service`, `document-service`, `ingestion-worker`. |
 | `correlationId` | string, nullable | `X-Request-Id` of the HTTP request that caused the event. |
 | `payload` | object | Event-specific data, see the topic files. |
 
@@ -40,4 +40,6 @@ processed in order. A Kafka header `eventType` repeats the event type.
 | `identity.events` | identity-service | userId (account and assignment events), roleId (role events) | [identity.events.md](identity.events.md) |
 | `notification.commands` | identity-service (more later) | recipient userId | [notification.commands.md](notification.commands.md) |
 | `user.events` | user-service | userId | [user.events.md](user.events.md) |
-| `document.events`, `document.processing.results`, `request.events`, `assistant.events` | later phases | | |
+| `document.events` | document-service | documentId | [document.events.md](document.events.md) |
+| `document.processing.results` | Ingestion Worker (Phase 5) | documentId | [document.processing.results.md](document.processing.results.md) |
+| `request.events`, `assistant.events` | later phases | | |

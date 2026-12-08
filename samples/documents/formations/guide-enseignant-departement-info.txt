@@ -1,0 +1,22 @@
+Guide de l'enseignant - Département informatique
+================================================
+Université Exemple
+Document fictif créé pour le développement de la plateforme. Ne pas utiliser comme référence officielle.
+
+Document interne destiné aux enseignants du département informatique.
+
+
+Saisie des notes
+----------------
+Les notes de contrôle continu sont saisies sur la plateforme au plus tard 3 jours avant le début de la session d'examens. Les notes d'examen sont saisies dans les 10 jours suivant l'épreuve. Toute modification après délibération nécessite l'accord du responsable de filière.
+
+
+Réservation des salles
+----------------------
+Les salles B10 à B16 et les laboratoires L1 à L4 se réservent auprès du secrétariat du département, au moins une semaine à l'avance.
+
+
+Encadrement des projets
+-----------------------
+Chaque enseignant encadre au plus 6 projets de fin d'études par an. Les sujets sont déposés avant le 15 novembre 2026 et validés par la commission pédagogique.
+

@@ -5,6 +5,8 @@ target/
 .mvn/wrapper/maven-wrapper.jar
 build/
 HELP.md
+__pycache__/
+*.pyc
 
 # Local environment and secrets
 .env

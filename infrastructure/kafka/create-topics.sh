@@ -23,7 +23,8 @@ done
 # Dead-letter topics: <source topic>.<consumer group>.dlt (messages a consumer gave up on).
 for topic in \
   user.events.identity-service.dlt \
-  identity.events.user-service.dlt
+  identity.events.user-service.dlt \
+  document.processing.results.document-service.dlt
 do
   /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
     --topic "$topic" --partitions 1 --replication-factor "$REPLICATION"

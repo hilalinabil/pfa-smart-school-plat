@@ -1,0 +1,22 @@
+Demander un relevé de notes
+===========================
+Université Exemple
+Document fictif créé pour le développement de la plateforme. Ne pas utiliser comme référence officielle.
+
+
+Relevé de notes
+---------------
+Le relevé de notes semestriel est disponible sur l'espace étudiant deux semaines après les délibérations. Une version signée et cachetée peut être demandée au service de scolarité.
+
+
+Démarche pour une version signée
+--------------------------------
+- Déposer une demande via la plateforme (type de demande : relevé de notes).
+- Indiquer le semestre et le nombre d'exemplaires (3 au maximum).
+- Délai de traitement : 5 jours ouvrables.
+- Retrait au guichet 2 sur présentation de la carte d'étudiant, ou envoi par courrier sur demande.
+
+Attestation de réussite
+-----------------------
+L'attestation de réussite est délivrée après la délibération finale (23 juillet 2027 pour l'année en cours). Le diplôme définitif est disponible environ six mois plus tard.
+

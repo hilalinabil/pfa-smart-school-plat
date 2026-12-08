@@ -1,0 +1,19 @@
+file;title;category;visibility;department;description
+reglements/reglement-des-examens.pdf;Règlement des examens 2026-2027;reglements;PUBLIC;;Organisation des sessions, validation des modules, rattrapage, fraude et réclamations.
+reglements/charte-vie-universitaire.docx;Charte de la vie universitaire;reglements;PUBLIC;;Droits et devoirs des étudiants, respect des locaux, usage du numérique.
+examens-calendrier/calendrier-universitaire-2026-2027.pdf;Calendrier universitaire 2026-2027;examens-calendrier;PUBLIC;;Dates de rentrée, vacances, sessions d'examens et délibérations.
+examens-calendrier/modalites-du-rattrapage.docx;Modalités de la session de rattrapage;examens-calendrier;PUBLIC;;Qui peut passer le rattrapage, inscription, calcul de la note.
+examens-calendrier/planning-surveillances-departement-info.txt;Planning des surveillances - Département informatique;examens-calendrier;RESTRICTED;info;Répartition des surveillances de la session de janvier 2027 (enseignants du département).
+inscription-procedures/procedure-de-reinscription.pdf;Procédure de réinscription 2026-2027;inscription-procedures;PUBLIC;;Étapes, pièces à fournir, droits d'inscription et cas particuliers.
+inscription-procedures/demande-de-releve-de-notes.txt;Demander un relevé de notes;inscription-procedures;PUBLIC;;Délais et démarches pour obtenir un relevé de notes ou une attestation de réussite.
+inscription-procedures/procedure-interne-traitement-des-dossiers.docx;Procédure interne de traitement des dossiers;inscription-procedures;RESTRICTED;scolarite;Circuit interne des demandes étudiantes au service de scolarité (agents).
+formations/cycle-ingenieur-genie-informatique.pdf;Cycle ingénieur - Génie informatique;formations;PUBLIC;info;Objectifs, organisation sur 3 ans, modules principaux et stages.
+formations/master-science-des-donnees.docx;Master - Science des données;formations;PUBLIC;info;Programme du master en deux ans, prérequis et débouchés.
+formations/licence-mathematiques-appliquees.pdf;Licence - Mathématiques appliquées;formations;PUBLIC;math;Parcours en trois ans, modules et poursuites d'études.
+formations/guide-enseignant-departement-info.txt;Guide de l'enseignant - Département informatique;formations;RESTRICTED;info;Saisie des notes, salles, encadrement des projets (enseignants du département).
+vie-etudiante/guide-de-la-bibliotheque.txt;Guide de la bibliothèque universitaire;vie-etudiante;PUBLIC;;Horaires, prêt, ressources numériques et salles de travail.
+vie-etudiante/bourses-et-aides-sociales.pdf;Bourses et aides sociales;vie-etudiante;PUBLIC;;Bourses au mérite, aides d'urgence et calendrier des demandes.
+vie-etudiante/logement-etudiant.docx;Logement étudiant;vie-etudiante;PUBLIC;;Résidence universitaire : places, critères, loyers et dépôt des demandes.
+formulaires/formulaire-demande-de-conge-academique.docx;Formulaire de demande de congé académique;formulaires;PUBLIC;;Interruption temporaire des études : formulaire à compléter et pièces justificatives.
+formulaires/formulaire-reclamation-de-note.pdf;Formulaire de réclamation de note;formulaires;PUBLIC;;Contestation d'une note dans les 5 jours ouvrables suivant la publication.
+formulaires/attestation-scannee.pdf;Attestation scannée (sans texte);formulaires;PUBLIC;;Exemple de document numérisé sans texte extractible : l'indexation doit échouer.

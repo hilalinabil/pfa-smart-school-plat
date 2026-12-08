@@ -4,8 +4,9 @@
 > knowledge management, AI-powered question answering, and
 > administrative service workflows.
 
-**Project status:** In development: platform foundation (Phase 2) and
-Identity & Access + User Profile services (Phase 3) implemented\
+**Project status:** In development: platform foundation (Phase 2),
+Identity & Access + User Profile services (Phase 3) and Document Service
+(Phase 4) implemented\
 **Project type:** Academic software engineering project\
 **Proposed architecture:** Microservices — an Angular frontend behind an
 Nginx edge proxy and a Spring Cloud API gateway with service discovery,
@@ -306,7 +307,7 @@ The platform services contain no business logic.
 |---|---|---|---|---|
 | **Identity & Access Service** | Spring Boot | Credentials, sign-in, sign-out, token issuance and refresh, JWKS, account status, permission catalogue, dynamic roles, role–permission mapping, user–role assignments with scope | `identity_db`: Account, Credential, Permission, Role, RolePermission, RoleAssignment, refresh tokens | `AccountActivated`, `AccountDeactivated`, `RoleAssigned`, `RoleRevoked`, `RolePermissionsChanged` |
 | **User Profile Service** | Spring Boot | User directory, personal profiles, organizational attributes (department, programme, staff unit), self-service profile updates | `user_db`: UserProfile, Department, Programme | `UserRegistered`, `UserProfileUpdated` |
-| **Document Service** | Spring Boot | Document upload, metadata, categories, versions, access rules, logical deletion, indexing status | `document_db`: Document, DocumentVersion, Category, access rules; files in the `document-storage` volume | `DocumentUploaded`, `DocumentProcessingRequested`, `DocumentAccessChanged`, `DocumentDeleted` |
+| **Document Service** | Spring Boot | Document upload, metadata, categories, versions, access rules, logical deletion, indexing status | `document_db`: Document, DocumentVersion, Category, access rules; files in the `document-storage` volume | `DocumentUploaded`, `DocumentProcessingRequested`, `DocumentMetadataUpdated`, `DocumentAccessChanged`, `DocumentDeleted` |
 | **Request Service** | Spring Boot | Request submission, assignment, status state machine, comments, history, attachments | `request_db`: AdministrativeRequest, RequestComment, status history; files in the `request-attachments-storage` volume | `RequestSubmitted`, `RequestAssigned`, `RequestStatusChanged`, `RequestCommentAdded` |
 | **Assistant Service** | Spring Boot | Conversations, chat messages, retention policy, orchestration of RAG calls | `assistant_db`: Conversation, ChatMessage, cited sources | `AssistantQuestionAnswered` |
 | **AI Service** | Python, FastAPI | Query embedding, vector retrieval with access filtering, prompt construction, LLM generation, citation building, RAG evaluation | `ai_db` (with pgvector): DocumentChunk, embeddings, chunk access metadata | — (called synchronously) |
@@ -548,7 +549,8 @@ implementation.
     the reason).
 10. The Document Service consumes the result and updates the indexing
     status to `INDEXED` or `FAILED`; a failed document can be
-    resubmitted for processing.
+    resubmitted for processing (`POST /api/v1/documents/{id}/reindex`).
+    A result for an older version than the current one is ignored.
 11. The Notification, Audit, and Reporting services consume the same
     events independently.
 
@@ -856,7 +858,10 @@ university-platform/
 │   ├── api/
 │   └── decisions/
 │
-├── scripts/
+├── samples/
+│   └── documents/                 # Fictional sample documents + generator (uploaded via the API)
+│
+├── scripts/                       # e.g. seed-documents.sh (uploads a folder through the API)
 │
 ├── .github/
 │   └── workflows/                 # One CI workflow per service
@@ -942,6 +947,13 @@ Use the returned `accessToken` as `Authorization: Bearer <token>` to
 register users (`POST /api/v1/users`) and manage roles
 (`/api/v1/access/**`). Endpoint lists: `services/*/README.md`; event
 schemas: `contracts/events/`.
+
+Load the sample documents (fictional "Université Exemple", see
+`samples/documents/README.md`) through the API, as the administrator:
+
+``` bash
+SEED_EMAIL=admin@univ.local scripts/seed-documents.sh
+```
 
 Start only the infrastructure and platform services (useful when running
 one business service from your IDE, which then registers in Eureka like
@@ -1147,7 +1159,7 @@ at a time so that the platform stays runnable at the end of each phase.
 | 1. Requirements and design | Use cases, roles, domain model, bounded contexts, service boundaries, API and event contracts | Validated functional and technical design |
 | 2. Platform foundation | Monorepo, Config Server, Discovery Server, API Gateway, Nginx edge, PostgreSQL with per-service databases, Kafka, file storage volumes, Prometheus, Grafana, CI skeleton, a throwaway sample service proving discovery and load balancing | Whole platform running in Docker; a new service only needs code and configuration |
 | 3. Identity & Access and User Profile services ✅ | Authentication, JWT issuance, JWKS, permission catalogue, dynamic roles and assignments, user registration and profiles, token verification in the service template | Secured foundation reused by every service |
-| 4. Document Service | Upload, metadata, categories, `DocumentStorage` with `LocalFileStorage`, outbox publishing | Usable document repository |
+| 4. Document Service ✅ | Upload, metadata, categories, `DocumentStorage` with `LocalFileStorage`, outbox publishing | Usable document repository |
 | 5. AI context: RAG foundation | Ingestion Worker (extraction, chunking, embeddings, pgvector), AI Service retrieval with access filtering | Documents indexed asynchronously and retrievable |
 | 6. Assistant Service | Conversations, LLM integration, prompts, source references, timeouts and failure handling | Conversational assistant |
 | 7. Event reliability and async services | Idempotent consumers, retry and dead-letter topics, Notification Service, Audit Service | Reliable asynchronous processing |

@@ -3,7 +3,7 @@
 #
 # Startup order (depends_on + healthchecks):
 #   postgres, kafka (+ kafka-init) -> config-server -> discovery-server
-#   -> api-gateway, identity-service -> user-service -> nginx
+#   -> api-gateway, identity-service -> user-service, document-service -> nginx
 #
 # Host ports: only Nginx (80) is part of the platform contract. The others are
 # published on 127.0.0.1 for development only and must not be exposed elsewhere.
@@ -260,6 +260,40 @@ services:
       JWT_ISSUER: ${JWT_ISSUER}
       JWT_JWKS_URI: ${JWT_JWKS_URI}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL}
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  document-service:
+    <<: *spring-service
+    build: ./services/document-service
+    image: university-platform/document-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy   # JWKS for token verification
+    environment:
+      <<: [*spring-client-env, *kafka-client-env]
+      SERVER_PORT: 8082
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      DOCUMENT_DB_NAME: ${DOCUMENT_DB_NAME}
+      DOCUMENT_DB_USER: ${DOCUMENT_DB_USER}
+      DOCUMENT_DB_PASSWORD: ${DOCUMENT_DB_PASSWORD}
+      DOCUMENT_STORAGE_PATH: ${DOCUMENT_STORAGE_PATH}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_JWKS_URI: ${JWT_JWKS_URI}
+    volumes:
+      # Single writer: one replica while storage is a local volume (README §5 "File storage").
+      - document-storage:${DOCUMENT_STORAGE_PATH}
     deploy:
       resources:
         limits:

@@ -43,3 +43,11 @@ scrape_configs:
         type: A
         port: 8088
         refresh_interval: 15s
+
+  - job_name: document-service
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: ["document-service"]
+        type: A
+        port: 8082
+        refresh_interval: 15s
