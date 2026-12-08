@@ -20,5 +20,6 @@
         <module>platform/api-gateway</module>
         <module>services/identity-service</module>
         <module>services/user-service</module>
+        <module>services/document-service</module>
     </modules>
 </project>
