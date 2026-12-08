@@ -1,6 +1,7 @@
 package com.pfaPrjt.services.document.dto;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.pfaPrjt.services.document.entity.IndexingStatus;
@@ -23,6 +24,21 @@ public final class DocumentDtos {
             @NotBlank String categoryCode,
             @NotNull Visibility visibility,
             @Pattern(regexp = "^$|^[a-z0-9][a-z0-9_-]{0,99}$", message = "must be a department code") String departmentCode) {
+    }
+
+    /** Full replacement of the descriptive metadata (not the access rules, see ChangeAccessRequest). */
+    public record UpdateDocumentRequest(
+            @NotBlank @Size(max = 300) String title,
+            @Size(max = 4000) String description,
+            @NotBlank String categoryCode) {
+    }
+
+    public record ChangeAccessRequest(
+            @NotNull Visibility visibility,
+            @Pattern(regexp = "^$|^[a-z0-9][a-z0-9_-]{0,99}$", message = "must be a department code") String departmentCode) {
+    }
+
+    public record PageResponse<T>(List<T> content, int page, int size, long totalElements, int totalPages) {
     }
 
     public record CategoryRef(String code, String name) {

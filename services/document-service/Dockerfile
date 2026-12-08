@@ -18,7 +18,10 @@ RUN ./mvnw -B -q package -DskipTests \
 FROM eclipse-temurin:21.0.13_9-jre-alpine
 WORKDIR /app
 
-RUN addgroup -S app && adduser -S app -G app
+RUN addgroup -S app && adduser -S app -G app \
+ # Mount point of the document-storage volume. A new named volume copies this directory's
+ # owner, so the non-root user can write uploaded files.
+ && mkdir -p /data/documents && chown app:app /data/documents
 
 # Least to most frequently changing
 COPY --from=build /workspace/target/extracted/dependencies/ ./

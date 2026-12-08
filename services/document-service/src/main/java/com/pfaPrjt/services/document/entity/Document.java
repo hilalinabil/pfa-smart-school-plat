@@ -94,6 +94,54 @@ public class Document {
         this.updatedBy = actor;
     }
 
+    public void updateMetadata(String title, String description, Category category, UUID actor, Instant now) {
+        this.title = title;
+        this.description = description;
+        this.category = category;
+        touch(actor, now);
+    }
+
+    /** A new file was uploaded: it becomes current and must be indexed again. Returns its number. */
+    public int addVersion(UUID actor, Instant now) {
+        this.currentVersion++;
+        this.indexingStatus = IndexingStatus.PENDING;
+        this.indexingError = null;
+        touch(actor, now);
+        return currentVersion;
+    }
+
+    public void changeAccess(Visibility visibility, String departmentCode, UUID actor, Instant now) {
+        this.visibility = visibility;
+        this.departmentCode = departmentCode;
+        touch(actor, now);
+    }
+
+    /** Logical deletion: hidden everywhere; rows and files are kept. */
+    public void delete(UUID actor, Instant now) {
+        this.status = DocumentStatus.DELETED;
+        this.deletedAt = now;
+        this.deletedBy = actor;
+        touch(actor, now);
+    }
+
+    /** Indexing finished for the current version: INDEXED, or FAILED with a reason. */
+    public void recordIndexingResult(boolean indexed, String error) {
+        this.indexingStatus = indexed ? IndexingStatus.INDEXED : IndexingStatus.FAILED;
+        this.indexingError = indexed ? null : error;
+    }
+
+    /** Asks for indexing again after a failure. */
+    public void retryIndexing(UUID actor, Instant now) {
+        this.indexingStatus = IndexingStatus.PENDING;
+        this.indexingError = null;
+        touch(actor, now);
+    }
+
+    private void touch(UUID actor, Instant now) {
+        this.updatedAt = now;
+        this.updatedBy = actor;
+    }
+
     public boolean isActive() {
         return status == DocumentStatus.ACTIVE;
     }

@@ -23,3 +23,5 @@ eureka:
 documents:
   storage:
     path: target/test-storage
+  outbox:
+    poll-interval: 200ms

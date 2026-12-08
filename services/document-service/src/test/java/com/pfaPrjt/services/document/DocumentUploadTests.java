@@ -16,16 +16,12 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 import tools.jackson.databind.JsonNode;
 
 /** README §7.1 steps 1-4: upload, stored file, metadata, access rules on read and download. */
 class DocumentUploadTests extends IntegrationTestSupport {
 
-    private static final String URL = "/api/v1/documents";
     private static final Path STORAGE = Path.of("target/test-storage");
 
     @Test
@@ -153,32 +149,6 @@ class DocumentUploadTests extends IntegrationTestSupport {
     }
 
     // ---------------------------------------------------------------- helpers
-
-    private ResultActions upload(String token, MockMultipartFile file, String visibility, String department)
-            throws Exception {
-        return upload(token, file, visibility, department, "reglements");
-    }
-
-    private ResultActions upload(String token, MockMultipartFile file, String visibility, String department,
-            String category) throws Exception {
-        MockMultipartHttpServletRequestBuilder request = multipart(URL).file(file);
-        request.param("title", file.getOriginalFilename().replaceAll("\\.[a-z]+$", ""))
-                .param("description", "Test document")
-                .param("categoryCode", category)
-                .param("visibility", visibility)
-                .header("Authorization", bearer(token));
-        if (department != null) {
-            request.param("departmentCode", department);
-        }
-        return mvc.perform(request);
-    }
-
-    private String uploadedId(String token, MockMultipartFile file, String visibility, String department)
-            throws Exception {
-        String body = upload(token, file, visibility, department).andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("id").asString();
-    }
 
     private static long countFiles() throws Exception {
         if (!Files.exists(STORAGE)) {
