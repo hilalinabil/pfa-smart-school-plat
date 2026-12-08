@@ -1,0 +1,46 @@
+# identity-service: only what differs from application.yml.
+# Secrets come from the container environment (.env), never from this file.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${IDENTITY_DB_NAME}
+    username: ${IDENTITY_DB_USER}
+    password: ${IDENTITY_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # the schema is owned by Flyway (src/main/resources/db/migration)
+
+identity:
+  jwt:
+    issuer: ${JWT_ISSUER}
+    access-token-ttl: ${JWT_ACCESS_TOKEN_TTL}
+    refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL}
+  activation:
+    token-ttl: 72h
+    # Angular activation page; the one-time token is appended as ?token=
+    link-base-url: ${ACTIVATION_LINK_BASE_URL}
+    log-link: false
+  token-cleanup:
+    # Nightly deletion of refresh tokens / activation links dead for more than 7 days (ISS-1)
+    cron: "0 45 3 * * *"
+  login-lockout:
+    # ISS-2: after 5 failed sign-ins lock for 1 min, doubling per further failure, max 30 min
+    max-attempts: 5
+    base-delay: 1m
+    max-delay: 30m
+
+info:
+  description: Identity & Access Service - accounts, tokens, JWKS, permissions, roles.
+
+---
+# Development: the Notification Service (which emails the link) does not exist yet,
+# so the activation link is written to the log.
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+identity:
+  activation:
+    log-link: true

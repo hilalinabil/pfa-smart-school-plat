@@ -1,0 +1,32 @@
+# Test configuration: replaces src/main/resources/application.yml on the test classpath,
+# so tests never contact a Config Server or Eureka. PostgreSQL and Kafka come from
+# Testcontainers (TestcontainersConfiguration, @ServiceConnection).
+spring:
+  application:
+    name: identity-service
+  cloud:
+    config:
+      enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+
+eureka:
+  client:
+    enabled: false
+
+identity:
+  jwt:
+    issuer: identity-service
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+  activation:
+    token-ttl: 72h
+    link-base-url: http://localhost/activate
+    log-link: false
+  outbox:
+    poll-interval: 200ms

@@ -1,0 +1,43 @@
+# Event contracts
+
+Kafka events exchanged between services (README §5 "Event contracts"). Services share
+**these contracts, not code**: each service has its own classes matching them.
+
+## Envelope (all topics)
+
+Every message value is a JSON object:
+
+| Field | Type | Description |
+|---|---|---|
+| `eventId` | UUID | Unique per event. Consumers deduplicate on it (idempotent consumers). |
+| `eventType` | string | E.g. `UserRegistered`. Consumers ignore types they do not use. |
+| `eventVersion` | integer | Version of the payload schema of this `eventType`. Currently `1`. |
+| `occurredAt` | ISO-8601 instant | When the change was committed (UTC). |
+| `producer` | string | Service ID of the publisher, e.g. `user-service`. |
+| `correlationId` | string, nullable | `X-Request-Id` of the HTTP request that caused the event. |
+| `payload` | object | Event-specific data, see the topic files. |
+
+The message **key** is the aggregate ID (see each topic), so all events of one aggregate are
+processed in order. A Kafka header `eventType` repeats the event type.
+
+## Rules
+
+- **Publishing:** through the producer's transactional outbox: an event exists if and only if
+  the change it describes was committed. Delivery is at-least-once.
+- **Consuming:** record `eventId` in the same transaction as the change (processed-event table);
+  skip events already recorded.
+- **Tolerant reader:** ignore unknown fields and unknown event types.
+- **Evolution:** adding an optional field is compatible and keeps the version. Removing or
+  renaming a field, or changing its meaning, requires a new `eventVersion`, published
+  alongside the old one until every consumer has moved.
+- **Failures:** a consumer retries a failing message with back-off, then publishes it to its
+  dead-letter topic `<topic>.<consumer-group>.dlt`.
+
+## Topics
+
+| Topic | Producer | Key | Contract |
+|---|---|---|---|
+| `identity.events` | identity-service | userId (account and assignment events), roleId (role events) | [identity.events.md](identity.events.md) |
+| `notification.commands` | identity-service (more later) | recipient userId | [notification.commands.md](notification.commands.md) |
+| `user.events` | user-service | userId | [user.events.md](user.events.md) |
+| `document.events`, `document.processing.results`, `request.events`, `assistant.events` | later phases | | |

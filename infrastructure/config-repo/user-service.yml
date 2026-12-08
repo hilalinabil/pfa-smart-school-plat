@@ -1,0 +1,30 @@
+# user-service: only what differs from application.yml.
+# Secrets come from the container environment (.env), never from this file.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${USER_DB_NAME}
+    username: ${USER_DB_USER}
+    password: ${USER_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # the schema is owned by Flyway (src/main/resources/db/migration)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Public keys of the Identity & Access Service, fetched once and cached.
+          jwk-set-uri: ${JWT_JWKS_URI}
+          # Only validates the "iss" claim (no discovery call, because jwk-set-uri is set).
+          issuer-uri: ${JWT_ISSUER}
+
+users:
+  bootstrap-admin:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    first-name: Platform
+    last-name: Administrator
+    role-id: a0000000-0000-4000-8000-000000000004   # seeded "Administrateur" role (identity-service V2)
+
+info:
+  description: User Profile Service - user directory, profiles, departments and programmes.
