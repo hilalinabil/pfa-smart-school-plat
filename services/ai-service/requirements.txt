@@ -1,11 +1,14 @@
 # Runtime dependencies of the AI bounded context (AI Service API + Ingestion Worker).
 # Pinned; upgrade deliberately and run the tests.
 
-# LangChain: Document/BaseLoader interfaces, text splitting, embeddings (later: chat models, prompts)
+# LangChain: Document/BaseLoader interfaces, text splitting, embeddings, chat models, prompts
 langchain-core==1.9.3
 langchain-text-splitters==1.2.0
 langchain-ollama==1.2.0
 langchain-openai==1.8.8
+# numpy: langchain-core imports it optionally; DeterministicFakeEmbedding (EMBEDDING_PROVIDER=fake,
+# used by the tests) needs it. Declared explicitly so a clean install (CI) has it.
+numpy==2.5.5
 pypdf==7.3.1
 docx2txt==0.9
 
