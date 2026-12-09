@@ -1,4 +1,4 @@
-# Scrapes /actuator/prometheus of every Spring service.
+# Scrapes /actuator/prometheus of every Spring service and /metrics of the Python services.
 # Singletons are reached by their Compose service name. Replicated services are
 # discovered through Docker DNS (one A record per replica), never by container name.
 global:
@@ -50,4 +50,21 @@ scrape_configs:
       - names: ["document-service"]
         type: A
         port: 8082
+        refresh_interval: 15s
+
+  # AI context (Python, prometheus_client)
+  - job_name: ai-service
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: ["ai-service"]
+        type: A
+        port: 8000
+        refresh_interval: 15s
+
+  - job_name: ingestion-worker
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: ["ingestion-worker"]
+        type: A
+        port: 8001
         refresh_interval: 15s

@@ -41,5 +41,14 @@ processed in order. A Kafka header `eventType` repeats the event type.
 | `notification.commands` | identity-service (more later) | recipient userId | [notification.commands.md](notification.commands.md) |
 | `user.events` | user-service | userId | [user.events.md](user.events.md) |
 | `document.events` | document-service | documentId | [document.events.md](document.events.md) |
-| `document.processing.results` | Ingestion Worker (Phase 5) | documentId | [document.processing.results.md](document.processing.results.md) |
+| `document.processing.results` | ingestion-worker (Phase 5) | documentId | [document.processing.results.md](document.processing.results.md) |
 | `request.events`, `assistant.events` | later phases | | |
+
+## Dead-letter topics (created by `infrastructure/kafka/create-topics.sh`)
+
+| Topic | Consumer group |
+|---|---|
+| `user.events.identity-service.dlt` | identity-service |
+| `identity.events.user-service.dlt` | user-service |
+| `document.processing.results.document-service.dlt` | document-service |
+| `document.events.ingestion-worker.dlt` | ingestion-worker (header `dlt-reason`) |

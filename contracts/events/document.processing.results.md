@@ -1,8 +1,10 @@
 # `document.processing.results` (producer: Ingestion Worker, key: documentId)
 
 Consumer: document-service (indexing status, README §7.1 step 10); later Notification, Reporting.
-The Ingestion Worker (Phase 5) sends one result for each `DocumentProcessingRequested` it handles.
-Until it exists, document-service tests play its part.
+The Ingestion Worker (`services/ai-service`, Phase 5) sends one result for each
+`DocumentProcessingRequested` it handles. The result is written to the worker's outbox in the same
+transaction as the chunks, so a result exists if and only if the chunks were stored (or the
+failure recorded).
 
 All events are version 1. Envelope as in [README.md](README.md), with `producer: "ingestion-worker"`.
 

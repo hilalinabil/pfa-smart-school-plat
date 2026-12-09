@@ -1,4 +1,5 @@
-# Continuous integration: builds every module and runs all tests (same command as locally).
+# Continuous integration: builds every Java module and runs all tests (same command as locally),
+# and runs the Python AI context tests (services/ai-service).
 # Testcontainers starts PostgreSQL and Kafka in Docker, which GitHub's Ubuntu runners provide.
 name: CI
 
@@ -44,3 +45,32 @@ jobs:
           name: test-reports
           path: '**/target/surefire-reports/'
           retention-days: 7
+
+  ai-service:
+    name: AI context tests (pytest, services/ai-service)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/ai-service
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.13 (same as the Dockerfile)
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: services/ai-service/requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      # Testcontainers starts pgvector and Kafka in Docker. The tests use deterministic fake
+      # embeddings: no model runtime and no credentials are needed in CI.
+      - name: Run all tests
+        run: python -m pytest
+
+      - name: Check that the image builds
+        run: docker build -q -t ai-service:ci .

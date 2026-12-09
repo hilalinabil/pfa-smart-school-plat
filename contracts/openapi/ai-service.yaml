@@ -1,0 +1,147 @@
+openapi: 3.1.0
+info:
+  title: AI Service (internal)
+  version: 1.0.0
+  description: |
+    Retrieval over indexed institutional documents (README §5, §7.2). **Internal only**: reached by
+    the Assistant Service on the Docker network (`AI_SERVICE_URL`), never routed by Nginx or the
+    API Gateway.
+
+    **Access control.** The caller forwards the end user's access token. The AI Service verifies
+    it itself (signature through the identity-service JWKS, issuer, expiry) and derives the
+    access scope **only from its claims** (`perms`, `scopes.department`), never from the request
+    body (README §7.2 step 4). The filter is applied inside the retrieval query:
+
+    | Chunk | Returned when the token has |
+    |---|---|
+    | `PUBLIC` | `document:read:public` or `document:read:restricted` |
+    | `RESTRICTED`, no department | `document:read:restricted` |
+    | `RESTRICTED`, department `d` | `document:read:restricted` and (`d` in `scopes.department`, or no department scope at all) |
+
+    This is the same rule as document-service (`CallerAccess.canRead`).
+
+    Phase 5 provides retrieval. Answer generation (`/v1/answers`) is added in Phase 6.
+servers:
+  - url: http://ai-service:8000
+    description: Docker network (platform-net)
+
+paths:
+  /internal/v1/retrieve:
+    post:
+      operationId: retrieve
+      summary: Find the chunks most relevant to a question that the caller may read
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      security:
+        - forwardedUserToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetrieveRequest' }
+            example: { query: "Quelle est la date limite d'inscription ?", topK: 5 }
+      responses:
+        '200':
+          description: Chunks ordered from most to least relevant. Empty when nothing readable matches.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RetrieveResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403':
+          description: The token has neither `document:read:public` nor `document:read:restricted`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The embedding provider (e.g. Ollama) is unavailable. The caller may retry later.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /health/ready:
+    get:
+      operationId: ready
+      summary: Readiness (database reachable). Used by Docker healthchecks.
+      security: []
+      responses:
+        '200': { description: Ready }
+        '503': { description: Not ready }
+
+components:
+  securitySchemes:
+    forwardedUserToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The end user's RS256 access token, forwarded unchanged by the Assistant Service.
+
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Correlation ID from Nginx; echoed in logs and error bodies.
+      schema: { type: string, maxLength: 100 }
+
+  schemas:
+    RetrieveRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: The user's question (or a rewritten search query).
+        topK:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+        categoryCodes:
+          type: array
+          maxItems: 20
+          items: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,99}$' }
+          description: Optional; only chunks of these categories. Narrows results, never widens access.
+
+    RetrieveResponse:
+      type: object
+      required: [chunks, embeddingModel]
+      properties:
+        chunks:
+          type: array
+          items: { $ref: '#/components/schemas/RetrievedChunk' }
+        embeddingModel:
+          type: string
+          description: Model used to embed the query, e.g. `embeddinggemma`. Scores are only comparable within one model.
+
+    RetrievedChunk:
+      type: object
+      required: [chunkId, documentId, versionNumber, chunkIndex, title, filename, categoryCode, content, score]
+      properties:
+        chunkId: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        versionNumber: { type: integer, minimum: 1 }
+        chunkIndex: { type: integer, minimum: 0 }
+        title: { type: string, description: Document title, for citations }
+        filename: { type: string }
+        categoryCode: { type: string }
+        pageNumber: { type: [integer, 'null'], minimum: 1, description: PDF only }
+        content: { type: string }
+        score:
+          type: number
+          minimum: -1
+          maximum: 1
+          description: Cosine similarity (1 = identical direction). Compare within one response only.
+
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+  responses:
+    Error:
+      description: Uniform error body
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }

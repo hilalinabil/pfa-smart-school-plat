@@ -6,7 +6,7 @@
 
 **Project status:** In development: platform foundation (Phase 2),
 Identity & Access + User Profile services (Phase 3) and Document Service
-(Phase 4) implemented\
+(Phase 4) and AI context / RAG foundation (Phase 5) implemented\
 **Project type:** Academic software engineering project\
 **Proposed architecture:** Microservices — an Angular frontend behind an
 Nginx edge proxy and a Spring Cloud API gateway with service discovery,
@@ -479,6 +479,99 @@ MinIO was the original choice, but its official community container
 images are no longer published, so no object-storage container is used
 for now.
 
+### AI context: RAG design
+
+Full explanation (flows, technologies, configuration, switching the model
+runtime, tests): [docs/phase-5-rag.md](docs/phase-5-rag.md).
+
+The AI bounded context is one Python code base, `services/ai-service`,
+built into one image and run as two processes that share `ai_db`:
+
+-   **Ingestion Worker** (`python -m app.worker`): consumes
+    `document.events`, indexes documents, publishes
+    `document.processing.results`.
+-   **AI Service** (`uvicorn app.api.main:app`, port 8000, internal
+    only): retrieval for the Assistant Service
+    ([contract](contracts/openapi/ai-service.yaml)).
+
+**Why LangChain, and where it stops.** LangChain provides the building
+blocks: the `Document` and `BaseLoader` interfaces, the
+`RecursiveCharacterTextSplitter`, and the embedding (and, in Phase 6,
+chat) model integrations. The **storage and the
+retrieval query are our own SQL** on pgvector, exposed to LangChain as a
+`BaseRetriever`. The reason is security: the rule "never return a chunk
+the user may not read" (README §7.2) is a `WHERE` clause written,
+reviewed and tested in this repository, not a metadata filter
+translated by a library. The `langchain-community` package (being
+retired upstream) is not used: the PDF, DOCX and TXT loaders are three
+small classes on `pypdf` and `docx2txt`.
+
+**The model runtime is replaceable.** The code only uses LangChain's
+`Embeddings` interface; the runtime is chosen in one place
+(`app/embeddings/factory.py`) from `EMBEDDING_PROVIDER`:
+
+| `EMBEDDING_PROVIDER` | For | Code change to adopt |
+|---|---|---|
+| `ollama` (default) | Ollama | none |
+| `openai-compatible` | Any server with an OpenAI-style `/v1/embeddings` API: vLLM, llama.cpp server, LM Studio, LocalAI, … (set `EMBEDDING_BASE_URL`) | none |
+| `openai` | OpenAI's hosted API (`EMBEDDING_API_KEY`) | none |
+| anything else | A runtime with its own API | one builder function registered in `PROVIDERS` |
+
+Every vector returned is checked against `EMBEDDING_DIMENSIONS`, so a
+misconfigured model fails loudly instead of corrupting the index.
+
+**Ingestion pipeline** (one `DocumentProcessingRequested` event; full
+behaviour table in [services/ai-service](services/ai-service/README.md)):
+
+1.  Read the file from the `document-storage` volume (read-only mount),
+    check its SHA-256 against the event.
+2.  Extract text by type: PDF page by page (page numbers kept for
+    citations), DOCX paragraphs, TXT decoded as UTF-8 or Windows-1252.
+3.  Clean (whitespace, hyphenated line breaks) and split into chunks of
+    about 1,000 characters with 150 characters of overlap
+    (`CHUNK_SIZE`, `CHUNK_OVERLAP`).
+4.  Embed the chunks (`embeddinggemma` through Ollama by default).
+5.  In **one transaction**: replace the document's chunks, record the
+    event as processed, and write `DocumentIndexed` (or
+    `DocumentProcessingFailed`) to the outbox, published afterwards.
+
+A file without text, damaged or encrypted gives `DocumentProcessingFailed`
+with a readable reason. If the model runtime is down, the worker retries
+with back-off, then reports a *retryable* failure that staff can resubmit;
+an unreadable message goes to `document.events.ingestion-worker.dlt`.
+
+**Retrieval** (`POST /internal/v1/retrieve`, [contract](contracts/openapi/ai-service.yaml)):
+the AI Service verifies the forwarded user token itself (RS256, JWKS of
+identity-service, issuer, expiry), derives the access scope from its
+claims only (`perms`, `scopes.department`; the request body cannot carry
+access fields), embeds the question with the same model, and runs one
+SQL query: cosine distance on the HNSW index **with the access filter in
+the same `WHERE` clause** (pgvector iterative index scans keep `top_k`
+results even when the filter removes many rows). The access rule is the
+one of document-service. The query is wrapped in a LangChain
+`BaseRetriever` (`AccessFilteredRetriever`) for the Phase 6 chains.
+
+**Schema (`ai_db`).** `indexed_document` (indexed version, title,
+filename, category, access rules) and `document_chunk` (text, page,
+`visibility`, `department_code`, `embedding vector(n)` with an HNSW
+index on cosine distance, `n` = `EMBEDDING_DIMENSIONS`). The access rules are copied on every chunk so
+that the filter sits in the same query as the vector search;
+`DocumentAccessChanged` updates them in one statement. Migrations are
+versioned SQL files in `app/db/migrations/`, applied at startup under an
+advisory lock (the Python equivalent of Flyway).
+
+**Changing the embedding model.** Vectors of two different models are
+not comparable, so `ai_db` records the model in use (`embedding_config`)
+and checks it at startup:
+
+-   Same model, other runtime (for example `embeddinggemma` moved from
+    Ollama to llama.cpp): accepted.
+-   Other model or size, **no chunks stored yet**: accepted; the vector
+    column is resized and its index rebuilt automatically.
+-   Other model or size **while chunks exist**: the services refuse to
+    start with a clear message; the documents must be re-indexed with
+    the new model first.
+
 ### Why microservices
 
 The project deliberately adopts microservices to practise distributed
@@ -509,9 +602,11 @@ service without a concrete domain responsibility.
 |---|---|---|
 | Frontend | Angular, TypeScript | User interface |
 | Business microservices | Java, Spring Boot | Business logic and REST APIs, one application per service |
-| AI services | Python, FastAPI | Document processing and RAG |
+| AI services | Python 3.13, FastAPI | Document processing and RAG (AI Service API + Ingestion Worker) |
+| RAG framework | LangChain (`langchain-core`, `langchain-text-splitters`, `langchain-ollama`, `langchain-openai`) | Document and loader interfaces, chunking, embedding models; later prompts and chat models |
+| Embeddings and LLM runtime | Ollama (local, default); any OpenAI-compatible server (vLLM, llama.cpp, LM Studio, …) or OpenAI by configuration | Default embedding model `embeddinggemma` (multilingual, 768 dimensions); documents never leave the platform by default |
 | Relational database | PostgreSQL | Application data, one database per service |
-| Vector search | pgvector | Embedding storage and similarity search |
+| Vector search | pgvector (HNSW index, cosine distance) | Embedding storage and similarity search, in `ai_db` |
 | Messaging | Apache Kafka | Asynchronous event-driven communication between services |
 | File storage | Local filesystem on Docker named volumes, behind a `DocumentStorage` interface | Uploaded document and attachment storage |
 | Edge proxy | Nginx | Public entry point, TLS, rate limiting, Angular static files |
@@ -523,9 +618,9 @@ service without a concrete domain responsibility.
 | Monitoring | Prometheus, Grafana | Per-service metrics and dashboards |
 | CI/CD | GitHub Actions | Automated validation and delivery per service |
 
-Specific library versions, LLM providers, embedding models, and
-deployment environments will be selected and documented during
-implementation.
+Library versions are pinned in each service's build file (`pom.xml`,
+`requirements.txt`). The RAG choices are explained in
+[AI context: RAG design](#ai-context-rag-design).
 
 ## 7. Main Workflows
 
@@ -828,21 +923,23 @@ university-platform/
 │   ├── notification-service/      # Spring Boot
 │   ├── audit-service/             # Spring Boot
 │   ├── reporting-service/         # Spring Boot
-│   └── ai-service/                # Python: FastAPI API + Ingestion Worker
+│   └── ai-service/                # Python: FastAPI API + Ingestion Worker (one image)
 │       ├── app/
-│       │   ├── api/
-│       │   ├── ingestion/
-│       │   ├── embeddings/
-│       │   ├── retrieval/
-│       │   ├── rag/
-│       │   └── worker/
-│       ├── tests/
+│       │   ├── api/               # FastAPI: retrieval, health, metrics
+│       │   ├── db/                # SQL migrations (V<n>__name.sql) + migrator
+│       │   ├── embeddings/        # LangChain embedding model from configuration
+│       │   ├── ingestion/         # loaders, cleaning, chunking
+│       │   ├── retrieval/         # access-filtered pgvector query, LangChain retriever
+│       │   ├── rag/               # Phase 6: prompts, LLM, citations
+│       │   └── worker/            # Kafka consumer + outbox publisher
+│       ├── tests/                 # pytest + Testcontainers (pgvector, Kafka)
 │       ├── Dockerfile
-│       └── requirements.txt
+│       ├── requirements.txt
+│       └── requirements-dev.txt
 │
 ├── contracts/
 │   ├── events/                    # Versioned Kafka event schemas
-│   └── openapi/                   # API specifications per service
+│   └── openapi/                   # REST API specifications (OpenAPI 3.1), one file per service
 │
 ├── infrastructure/
 │   ├── config-repo/               # Config Server files: application.yml + one file per service
@@ -853,7 +950,7 @@ university-platform/
 │   ├── prometheus/
 │   └── grafana/
 │
-├── docs/
+├── docs/                          # phase-5-rag.md, ...
 │   ├── architecture/
 │   ├── api/
 │   └── decisions/
@@ -861,7 +958,7 @@ university-platform/
 ├── samples/
 │   └── documents/                 # Fictional sample documents + generator (uploaded via the API)
 │
-├── scripts/                       # e.g. seed-documents.sh (uploads a folder through the API)
+├── scripts/                       # seed-documents.sh (uploads a folder through the API), e2e-rag.py
 │
 ├── .github/
 │   └── workflows/                 # One CI workflow per service
@@ -923,6 +1020,12 @@ real credentials.
 docker compose up -d --build
 ```
 
+The first start also downloads the embedding model (`EMBEDDING_MODEL`,
+about 600 MB for `embeddinggemma`) into the `ollama-models` volume; later
+starts reuse it. To use a model runtime other than the bundled Ollama,
+see [AI context: RAG design](#ai-context-rag-design): only `.env`
+changes.
+
 ### First sign-in
 
 There is no self-registration (README §7.4). At startup, user-service
@@ -953,6 +1056,27 @@ Load the sample documents (fictional "Université Exemple", see
 
 ``` bash
 SEED_EMAIL=admin@univ.local scripts/seed-documents.sh
+```
+
+The Ingestion Worker indexes each upload in the background: the
+document's `indexingStatus` goes from `PENDING` to `INDEXED` (or `FAILED`
+with a reason: `attestation-scannee.pdf` is expected to fail, it holds
+only an image). Retrieval is internal (AI Service, called by the
+Assistant Service from Phase 6); to try it by hand from the Docker
+network with a user's access token:
+
+``` bash
+docker compose exec ai-service python -c "import json,sys,urllib.request as u; \
+r=u.Request('http://localhost:8000/internal/v1/retrieve', json.dumps({'query': sys.argv[2]}).encode(), \
+{'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sys.argv[1]}); \
+print(json.dumps(json.load(u.urlopen(r)), ensure_ascii=False, indent=1))" "$TOKEN" "Quand a lieu le rattrapage ?"
+```
+
+End-to-end check of indexing and access-filtered retrieval (seeds the
+samples, creates test users, asks for the administrator's password):
+
+``` bash
+scripts/e2e-rag.py
 ```
 
 Start only the infrastructure and platform services (useful when running
@@ -1050,6 +1174,7 @@ python -m app.worker.main
 | Reporting Service | 8087 |
 | User Profile Service | 8088 |
 | AI Service | 8000 (internal) |
+| Ollama (embeddings, LLM) | 11434 (internal) |
 | PostgreSQL | 5432 |
 | Kafka | 9092 |
 | Prometheus | 9090 |
@@ -1129,12 +1254,19 @@ JWT_JWKS_URI=http://identity-service:8081/.well-known/jwks.json
 JWT_ACCESS_TOKEN_TTL=15m
 JWT_REFRESH_TOKEN_TTL=7d
 
-# AI service
+# AI context (AI Service + Ingestion Worker, Python; environment only, no Config Server)
 AI_SERVICE_URL=http://ai-service:8000
 AI_SERVICE_TIMEOUT=30s
-LLM_PROVIDER=replace_with_provider
-LLM_API_KEY=replace_with_local_secret
-EMBEDDING_MODEL=replace_with_embedding_model
+EMBEDDING_PROVIDER=ollama              # ollama | openai-compatible | openai
+EMBEDDING_MODEL=embeddinggemma
+EMBEDDING_DIMENSIONS=768               # size of the vectors the model returns
+EMBEDDING_BASE_URL=http://ollama:11434 # e.g. http://llama-server:8080/v1 for openai-compatible
+EMBEDDING_API_KEY=                     # hosted providers only; never commit it
+LLM_PROVIDER=ollama                    # used from Phase 6 (answer generation)
+LLM_API_KEY=                           # hosted providers only; never commit it
+CHUNK_SIZE=1000
+CHUNK_OVERLAP=150
+COMPOSE_PROFILES=ollama                # bundled Ollama container; empty it for another runtime
 
 # Kafka
 KAFKA_BOOTSTRAP_SERVERS=kafka:9092
@@ -1160,7 +1292,7 @@ at a time so that the platform stays runnable at the end of each phase.
 | 2. Platform foundation | Monorepo, Config Server, Discovery Server, API Gateway, Nginx edge, PostgreSQL with per-service databases, Kafka, file storage volumes, Prometheus, Grafana, CI skeleton, a throwaway sample service proving discovery and load balancing | Whole platform running in Docker; a new service only needs code and configuration |
 | 3. Identity & Access and User Profile services ✅ | Authentication, JWT issuance, JWKS, permission catalogue, dynamic roles and assignments, user registration and profiles, token verification in the service template | Secured foundation reused by every service |
 | 4. Document Service ✅ | Upload, metadata, categories, `DocumentStorage` with `LocalFileStorage`, outbox publishing | Usable document repository |
-| 5. AI context: RAG foundation | Ingestion Worker (extraction, chunking, embeddings, pgvector), AI Service retrieval with access filtering | Documents indexed asynchronously and retrievable |
+| 5. AI context: RAG foundation ✅ | Ingestion Worker (extraction, chunking, embeddings, pgvector), AI Service retrieval with access filtering | Documents indexed asynchronously and retrievable |
 | 6. Assistant Service | Conversations, LLM integration, prompts, source references, timeouts and failure handling | Conversational assistant |
 | 7. Event reliability and async services | Idempotent consumers, retry and dead-letter topics, Notification Service, Audit Service | Reliable asynchronous processing |
 | 8. Request Service | Submission, assignment, status state machine, history, attachments | End-to-end request workflow |
@@ -1242,6 +1374,16 @@ configuration, secret management, access restrictions, database backups,
 and operational monitoring.
 
 ## 15. Documentation
+
+Available so far:
+
+-   [docs/phase-5-rag.md](docs/phase-5-rag.md): AI context and RAG
+    foundation (ingestion, retrieval, technologies, changing the model
+    runtime, tests).
+-   [contracts/](contracts/README.md): Kafka event contracts and OpenAPI
+    specifications of every implemented service.
+-   `services/*/README.md`: endpoints, configuration and behaviour of
+    each service.
 
 Project documentation will include:
 

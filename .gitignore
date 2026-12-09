@@ -46,3 +46,7 @@ __pycache__/
 
 # Local manual test checklist (not pushed)
 MANUAL_TEST.md
+
+# Python virtual environments and test caches
+.venv/
+.pytest_cache/

@@ -1,0 +1,34 @@
+# Contracts
+
+What services agree on (README §5, §9). Services share **these contracts, not code**: each service
+has its own classes matching them. A change here comes first, then the producer and consumers.
+
+| Folder | What |
+|---|---|
+| [events/](events/README.md) | Kafka topics: envelope, event types, payloads, versioning rules, dead-letter topics |
+| [openapi/](openapi/README.md) | REST APIs of every implemented service (OpenAPI 3.1) |
+
+## Coverage (what is implemented so far)
+
+| Service | REST contract | Publishes | Consumes |
+|---|---|---|---|
+| identity-service | [openapi/identity-service.yaml](openapi/identity-service.yaml) | [`identity.events`](events/identity.events.md), [`notification.commands`](events/notification.commands.md) | [`user.events`](events/user.events.md) (`UserRegistered`) |
+| user-service | [openapi/user-service.yaml](openapi/user-service.yaml) | [`user.events`](events/user.events.md) | [`identity.events`](events/identity.events.md) (account status) |
+| document-service | [openapi/document-service.yaml](openapi/document-service.yaml) | [`document.events`](events/document.events.md) | [`document.processing.results`](events/document.processing.results.md) |
+| ai-service: Ingestion Worker | none | [`document.processing.results`](events/document.processing.results.md) | [`document.events`](events/document.events.md) |
+| ai-service: AI Service | [openapi/ai-service.yaml](openapi/ai-service.yaml) (internal) | none | none |
+
+Later phases add `request.events`, `assistant.events` and the Request, Assistant, Notification,
+Audit and Reporting contracts.
+
+## Shared rules (summary)
+
+- Events: common envelope (`eventId`, `eventType`, `eventVersion`, `occurredAt`, `producer`,
+  `correlationId`, `payload`), keyed by aggregate ID, published through a transactional outbox,
+  consumed idempotently (`eventId`), failing messages to `<topic>.<consumer-group>.dlt`.
+- REST: `/v1/` in the path, uniform error body, permissions from the token's `perms` claim (never
+  role names), department limits from `scopes.department`.
+- **Access rule for documents** (used identically by document-service and the AI Service):
+  `PUBLIC` → `document:read:public` or `document:read:restricted`; `RESTRICTED` →
+  `document:read:restricted` and, when the document has a department, that department in
+  `scopes.department` (no department scope = not limited).

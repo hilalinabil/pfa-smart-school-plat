@@ -24,7 +24,8 @@ done
 for topic in \
   user.events.identity-service.dlt \
   identity.events.user-service.dlt \
-  document.processing.results.document-service.dlt
+  document.processing.results.document-service.dlt \
+  document.events.ingestion-worker.dlt
 do
   /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
     --topic "$topic" --partitions 1 --replication-factor "$REPLICATION"

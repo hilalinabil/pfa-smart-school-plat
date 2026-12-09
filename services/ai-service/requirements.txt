@@ -1,0 +1,23 @@
+# Runtime dependencies of the AI bounded context (AI Service API + Ingestion Worker).
+# Pinned; upgrade deliberately and run the tests.
+
+# LangChain: Document/BaseLoader interfaces, text splitting, embeddings (later: chat models, prompts)
+langchain-core==1.9.3
+langchain-text-splitters==1.2.0
+langchain-ollama==1.2.0
+langchain-openai==1.8.8
+pypdf==7.3.1
+docx2txt==0.9
+
+# Storage: PostgreSQL + pgvector (ai_db)
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4
+pgvector==0.5.1
+
+# Messaging, API, security, metrics
+confluent-kafka==2.16.2
+fastapi==0.166.0
+uvicorn==0.56.0
+pyjwt[crypto]==2.15.1
+pydantic-settings==2.16.4
+prometheus-client==0.26.0

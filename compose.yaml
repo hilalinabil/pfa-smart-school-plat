@@ -4,6 +4,11 @@
 # Startup order (depends_on + healthchecks):
 #   postgres, kafka (+ kafka-init) -> config-server -> discovery-server
 #   -> api-gateway, identity-service -> user-service, document-service -> nginx
+#   ollama (+ ollama-init: model download) -> ai-service, ingestion-worker
+#
+# Profiles: "ollama" (default through COMPOSE_PROFILES in .env) runs the local model runtime.
+# To use another runtime (vLLM, llama.cpp server, ... or a hosted API), remove it from
+# COMPOSE_PROFILES and point EMBEDDING_PROVIDER / EMBEDDING_BASE_URL at it: no file here changes.
 #
 # Host ports: only Nginx (80) is part of the platform contract. The others are
 # published on 127.0.0.1 for development only and must not be exposed elsewhere.
@@ -27,6 +32,36 @@ x-spring-client-env: &spring-client-env
 
 x-kafka-client-env: &kafka-client-env
   KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+
+# AI bounded context (Python): environment only, no Config Server (README §11).
+x-ai-env: &ai-env
+  POSTGRES_HOST: ${POSTGRES_HOST}
+  POSTGRES_PORT: ${POSTGRES_PORT}
+  AI_DB_NAME: ${AI_DB_NAME}
+  AI_DB_USER: ${AI_DB_USER}
+  AI_DB_PASSWORD: ${AI_DB_PASSWORD}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL}
+  EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS}
+  EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL}
+  EMBEDDING_API_KEY: ${EMBEDDING_API_KEY}
+  CHUNK_SIZE: ${CHUNK_SIZE}
+  CHUNK_OVERLAP: ${CHUNK_OVERLAP}
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+  DOCUMENT_STORAGE_PATH: ${DOCUMENT_STORAGE_PATH}
+  JWT_ISSUER: ${JWT_ISSUER}
+  JWT_JWKS_URI: ${JWT_JWKS_URI}
+  LOG_LEVEL: ${AI_LOG_LEVEL}
+
+# Waits for the model download only when the "ollama" profile is active.
+x-ai-depends: &ai-depends
+  postgres:
+    condition: service_healthy
+  kafka-init:
+    condition: service_completed_successfully
+  ollama-init:
+    condition: service_completed_successfully
+    required: false
 
 services:
 
@@ -299,6 +334,85 @@ services:
         limits:
           memory: 512m
 
+  # ---------------------------------------------------------------- AI context (Phase 5)
+
+  # Local model runtime (profile "ollama"). Internal only: no host port.
+  ollama:
+    image: ollama/ollama:0.40.21
+    profiles: [ollama]
+    restart: unless-stopped
+    networks: [platform-net]
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE}
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: ${OLLAMA_MEMORY_LIMIT}
+
+  # Downloads the configured embedding model once (kept in the ollama-models volume).
+  ollama-init:
+    image: ollama/ollama:0.40.21
+    profiles: [ollama]
+    restart: "no"
+    networks: [platform-net]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: ollama:11434
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL}
+    entrypoint: ["/bin/sh", "-c", "ollama pull \"$$EMBEDDING_MODEL\""]
+
+  # Retrieval API for the Assistant Service. Internal only: not routed by Nginx or the gateway.
+  ai-service:
+    build: ./services/ai-service
+    image: university-platform/ai-service:local
+    restart: unless-stopped
+    networks: [platform-net]
+    depends_on:
+      <<: *ai-depends
+      identity-service:
+        condition: service_healthy   # JWKS for token verification
+    environment:
+      <<: *ai-env
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  # Kafka consumer: document.events -> chunks + vectors in ai_db -> document.processing.results.
+  ingestion-worker:
+    image: university-platform/ai-service:local   # same image as ai-service, other command
+    restart: unless-stopped
+    networks: [platform-net]
+    depends_on:
+      <<: *ai-depends
+      ai-service:
+        condition: service_started   # builds the shared image first
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *ai-env
+    volumes:
+      - document-storage:${DOCUMENT_STORAGE_PATH}:ro   # read-only (README §5 "File storage")
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/metrics', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 30s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
   # ---------------------------------------------------------------- edge
 
   nginx:
@@ -386,7 +500,9 @@ volumes:
   prometheus-data:
   grafana-data:
   # File storage for DocumentStorage / LocalFileStorage (README §5 "File storage").
-  # Mounted by document-service (Phase 4, read-only by the Ingestion Worker in Phase 5)
+  # Mounted by document-service (Phase 4, read-only by the Ingestion Worker since Phase 5)
   # and request-service (Phase 8) at ${DOCUMENT_STORAGE_PATH} / ${REQUEST_ATTACHMENTS_STORAGE_PATH}.
   document-storage:
   request-attachments-storage:
+  # Models downloaded by Ollama (profile "ollama").
+  ollama-models:

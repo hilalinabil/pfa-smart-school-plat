@@ -1,7 +1,20 @@
 # `document.events` (producer: document-service, key: documentId)
 
-Consumers: Ingestion Worker (Phase 5: `DocumentProcessingRequested`, `DocumentAccessChanged`,
-`DocumentDeleted`); later Notification, Audit, Reporting.
+Consumers: Ingestion Worker (Phase 5, consumer group `ingestion-worker`); later Notification,
+Audit, Reporting.
+
+## How the Ingestion Worker applies these events
+
+| Event | Effect in `ai_db` |
+|---|---|
+| `DocumentProcessingRequested` | Index `versionNumber`: extract, chunk, embed; replace the document's chunks in one transaction; answer on `document.processing.results`. Ignored if a newer version is already indexed. |
+| `DocumentAccessChanged` | Update `visibility` / `departmentCode` on the document and **all its chunks** in one statement. |
+| `DocumentMetadataUpdated` | Update the title and category used in citations. |
+| `DocumentDeleted` | Delete the document's chunks. |
+| `DocumentUploaded` | Ignored (indexing is driven by `DocumentProcessingRequested`). |
+
+Each `eventId` is applied once (`processed_event`). A message that cannot be read goes to
+`document.events.ingestion-worker.dlt`.
 
 All events are version 1. Values of `visibility`: `PUBLIC` | `RESTRICTED`. `departmentCode` is a
 department code from user-service (e.g. `scolarite`, `info`) or `null` (no department).
