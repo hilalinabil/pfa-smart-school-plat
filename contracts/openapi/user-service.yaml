@@ -1,0 +1,175 @@
+openapi: 3.1.0
+info:
+  title: User Profile Service
+  version: 1.0.0
+  description: |
+    User directory, profiles, departments and programmes (README §5). Registration is done by an
+    administrator (no self-registration): it publishes `UserRegistered` on `user.events`, and
+    identity-service creates the account and the activation link (README §7.4).
+    Public base URL through Nginx and the API Gateway. `x-permission` = permission in the token's
+    `perms` claim.
+servers:
+  - url: http://localhost
+    description: Nginx (development)
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/users:
+    post:
+      operationId: registerUser
+      x-permission: user:create
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateUserRequest' } } }
+      responses:
+        '201': { description: Registered (account pending activation), headers: { Location: { schema: { type: string } } }, content: { application/json: { schema: { $ref: '#/components/schemas/UserResponse' } } } }
+        '400': { description: Validation error, unknown department/programme, or inconsistent student/staff fields, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Email or student number already used, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    get:
+      operationId: searchUsers
+      x-permission: user:read:all
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/UserType' } }
+        - { name: department, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Page of users, content: { application/json: { schema: { $ref: '#/components/schemas/UserPage' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/me:
+    get:
+      operationId: myProfile
+      x-permission: user:read:own
+      responses:
+        '200': { description: Own profile, content: { application/json: { schema: { $ref: '#/components/schemas/UserResponse' } } } }
+    patch:
+      operationId: updateMyProfile
+      summary: Self-service update (phone only)
+      x-permission: user:update:own
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateMyProfileRequest' } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/UserResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getUser
+      x-permission: user:read:all, or user:read:own for one's own ID
+      responses:
+        '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/UserResponse' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: updateUser
+      summary: Replace the editable attributes (the email cannot change)
+      x-permission: user:update:all
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateUserRequest' } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/UserResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/users/departments:
+    get:
+      operationId: listDepartments
+      summary: Departments with their programmes (any signed-in user)
+      responses:
+        '200': { description: Departments, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DepartmentResponse' } } } } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    UserType: { type: string, enum: [STUDENT, TEACHER, STAFF] }
+    Code: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,99}$' }
+    Phone: { type: string, pattern: '^\+?[0-9 ().-]{6,30}$' }
+    CodeName:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+    CreateUserRequest:
+      type: object
+      required: [email, firstName, lastName, userType]
+      description: A student needs `programmeCode` (department derived from it) and may have a `studentNumber`; teachers and staff have no programme or student number.
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        firstName: { type: string, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        userType: { $ref: '#/components/schemas/UserType' }
+        departmentCode: { $ref: '#/components/schemas/Code' }
+        programmeCode: { $ref: '#/components/schemas/Code' }
+        staffUnit: { type: string, maxLength: 200 }
+        studentNumber: { type: string, maxLength: 50 }
+        phone: { $ref: '#/components/schemas/Phone' }
+        initialRoles:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [roleId]
+            properties:
+              roleId: { type: string, format: uuid }
+              departmentScope: { $ref: '#/components/schemas/Code' }
+    UpdateUserRequest:
+      type: object
+      required: [firstName, lastName, userType]
+      properties:
+        firstName: { type: string, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        userType: { $ref: '#/components/schemas/UserType' }
+        departmentCode: { $ref: '#/components/schemas/Code' }
+        programmeCode: { $ref: '#/components/schemas/Code' }
+        staffUnit: { type: string, maxLength: 200 }
+        studentNumber: { type: string, maxLength: 50 }
+        phone: { $ref: '#/components/schemas/Phone' }
+    UpdateMyProfileRequest:
+      type: object
+      properties:
+        phone: { $ref: '#/components/schemas/Phone' }
+    UserResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        userType: { $ref: '#/components/schemas/UserType' }
+        department: { oneOf: [{ $ref: '#/components/schemas/CodeName' }, { type: 'null' }] }
+        programme: { oneOf: [{ $ref: '#/components/schemas/CodeName' }, { type: 'null' }] }
+        staffUnit: { type: [string, 'null'] }
+        studentNumber: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        accountStatus: { type: string, description: Copied from identity.events (PENDING_ACTIVATION, ACTIVE, DEACTIVATED) }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    UserPage:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/UserResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    DepartmentResponse:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        programmes: { type: array, items: { $ref: '#/components/schemas/CodeName' } }
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+  responses:
+    Error:
+      description: Uniform error body
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

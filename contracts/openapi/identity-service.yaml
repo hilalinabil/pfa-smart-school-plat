@@ -1,0 +1,339 @@
+openapi: 3.1.0
+info:
+  title: Identity & Access Service
+  version: 1.0.0
+  description: |
+    Sign-in, tokens, activation, permission catalogue, roles and role assignments (README §5, §8).
+    Public base URL: `http://<host>/api/v1/...` through Nginx and the API Gateway.
+
+    **Tokens.** Access tokens are RS256 JWTs (claims `sub` = userId, `iss`, `exp`, `email`,
+    `roles`, `perms`, `scopes` e.g. `{"department": ["info"]}`). Services authorise on `perms`
+    only, never on role names. Refresh tokens are opaque, rotated on every use; reusing an old one
+    revokes the session.
+
+    **Errors.** Uniform body (`ErrorResponse`). Sign-in failures always give the same 401, whether
+    the email is unknown, the password wrong or the account locked.
+servers:
+  - url: http://localhost
+    description: Nginx (development)
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { description: Invalid credentials (also unknown email, locked account), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Account deactivated or not activated yet, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  /api/v1/auth/refresh:
+    post:
+      operationId: refresh
+      summary: Exchange a refresh token for a new pair (the old refresh token stops working)
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RefreshTokenRequest' } } }
+      responses:
+        '200': { description: New tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: End the session of this refresh token
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RefreshTokenRequest' } } }
+      responses:
+        '204': { description: Signed out }
+
+  /api/v1/auth/activate:
+    post:
+      operationId: activate
+      summary: Set the first password with a one-time activation token; the account becomes ACTIVE
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ActivateRequest' } } }
+      responses:
+        '204': { description: Activated }
+        '400': { description: Invalid or expired link, or password rules not met, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  /api/v1/auth/me:
+    get:
+      operationId: me
+      summary: Current account with roles, permissions and scopes (fresh from the database)
+      responses:
+        '200': { description: Account, content: { application/json: { schema: { $ref: '#/components/schemas/MeResponse' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/v1/auth/password:
+    post:
+      operationId: changePassword
+      summary: Change password; signs out every session
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChangePasswordRequest' } } }
+      responses:
+        '204': { description: Changed }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/v1/access/permissions:
+    get:
+      operationId: listPermissions
+      summary: Permission catalogue
+      x-permission: role:read
+      responses:
+        '200': { description: Permissions, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PermissionResponse' } } } } }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/access/roles:
+    get:
+      operationId: listRoles
+      x-permission: role:read
+      responses:
+        '200': { description: Roles, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RoleResponse' } } } } }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createRole
+      x-permission: role:manage
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RoleRequest' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/RoleResponse' } } } }
+        '400': { description: Validation error or unknown permission(s), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Name already used, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  /api/v1/access/roles/{roleId}:
+    parameters:
+      - { name: roleId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getRole
+      x-permission: role:read
+      responses:
+        '200': { description: Role, content: { application/json: { schema: { $ref: '#/components/schemas/RoleResponse' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: updateRole
+      summary: Rename or replace permissions (publishes RolePermissionsChanged)
+      x-permission: role:manage
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RoleRequest' } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/RoleResponse' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Name used, or the change would leave nobody able to manage roles/accounts, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    delete:
+      operationId: deleteRole
+      x-permission: role:manage
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Still assigned to someone, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  /api/v1/access/accounts/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getAccount
+      x-permission: account:manage or role:assign
+      responses:
+        '200': { description: Account, content: { application/json: { schema: { $ref: '#/components/schemas/AccountResponse' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/access/accounts/{userId}/roles:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: assignRole
+      x-permission: role:assign
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentRequest' } } }
+      responses:
+        '201': { description: Assigned, content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentResponse' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Already holds this role with this scope, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  /api/v1/access/accounts/{userId}/roles/{assignmentId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: assignmentId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokeRole
+      x-permission: role:assign
+      responses:
+        '204': { description: Revoked }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Would leave no active holder of role:manage / account:manage, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  /api/v1/access/accounts/{userId}/deactivate:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: deactivateAccount
+      summary: Block sign-in and revoke sessions
+      x-permission: account:manage
+      responses:
+        '200': { description: Deactivated, content: { application/json: { schema: { $ref: '#/components/schemas/AccountResponse' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/access/accounts/{userId}/reactivate:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reactivateAccount
+      x-permission: account:manage
+      responses:
+        '200': { description: Reactivated, content: { application/json: { schema: { $ref: '#/components/schemas/AccountResponse' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/access/accounts/{userId}/activation-link:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: resendActivationLink
+      summary: New activation link (accounts waiting for activation only); sent through notification.commands
+      x-permission: account:manage
+      responses:
+        '202': { description: Requested }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /.well-known/jwks.json:
+    get:
+      operationId: jwks
+      summary: Public signing keys. Internal only (Docker network); not routed by the gateway.
+      security: []
+      servers:
+        - url: http://identity-service:8081
+      responses:
+        '200': { description: JWK set, content: { application/jwk-set+json: { schema: { type: object } } } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, maxLength: 128 }
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, maxLength: 200 }
+    ActivateRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string, maxLength: 200 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+        newPassword: { type: string, minLength: 10, maxLength: 128 }
+    TokenResponse:
+      type: object
+      properties:
+        tokenType: { type: string, example: Bearer }
+        accessToken: { type: string }
+        expiresIn: { type: integer, description: Seconds }
+        accessTokenExpiresAt: { type: string, format: date-time }
+        refreshToken: { type: string }
+        refreshTokenExpiresAt: { type: string, format: date-time }
+    MeResponse:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string }
+        status: { $ref: '#/components/schemas/AccountStatus' }
+        roles: { type: array, items: { type: string } }
+        permissions: { type: array, items: { type: string } }
+        scopes:
+          type: object
+          additionalProperties: { type: array, items: { type: string } }
+          example: { department: [info] }
+    AccountStatus:
+      type: string
+      enum: [PENDING_ACTIVATION, ACTIVE, DEACTIVATED]
+    PermissionResponse:
+      type: object
+      properties:
+        code: { type: string, example: 'document:read:public' }
+        owningService: { type: string }
+        description: { type: string }
+    RoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name: { type: string, maxLength: 100 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        permissions: { type: array, uniqueItems: true, items: { type: string } }
+    RoleResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        permissions: { type: array, items: { type: string } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AssignmentRequest:
+      type: object
+      required: [roleId]
+      properties:
+        roleId: { type: string, format: uuid }
+        departmentScope: { type: [string, 'null'], pattern: '^[a-z0-9][a-z0-9_-]{0,99}$' }
+    AssignmentResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        roleId: { type: string, format: uuid }
+        roleName: { type: string }
+        scope:
+          type: [object, 'null']
+          properties:
+            type: { type: string, example: department }
+            value: { type: string, example: info }
+        assignedAt: { type: string, format: date-time }
+        assignedBy: { type: [string, 'null'], format: uuid }
+    AccountResponse:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string }
+        status: { $ref: '#/components/schemas/AccountStatus' }
+        createdAt: { type: string, format: date-time }
+        activatedAt: { type: [string, 'null'], format: date-time }
+        deactivatedAt: { type: [string, 'null'], format: date-time }
+        assignments: { type: array, items: { $ref: '#/components/schemas/AssignmentResponse' } }
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+  responses:
+    Error:
+      description: Uniform error body
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }

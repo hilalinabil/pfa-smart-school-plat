@@ -1,0 +1,266 @@
+openapi: 3.1.0
+info:
+  title: Document Service
+  version: 1.0.0
+  description: |
+    Institutional documents: upload, metadata, categories, versions, access rules, logical
+    deletion, indexing status (README §5, §7.1). Changes are published on `document.events`;
+    indexing results arrive on `document.processing.results` (contracts/events/).
+
+    **Read rule** (same as the AI Service): `PUBLIC` needs `document:read:public` or
+    `document:read:restricted`; `RESTRICTED` needs `document:read:restricted` and, when the
+    document has a department, that department in the token's `scopes.department` (no department
+    scope = not limited). A caller limited to departments only **manages** documents of those
+    departments. Documents the caller may not read answer 404, never 403.
+
+    **Files:** PDF, DOCX or TXT, max 20 MB; the type is detected from the content and must match
+    the file name's extension.
+servers:
+  - url: http://localhost
+    description: Nginx (development)
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/documents:
+    post:
+      operationId: uploadDocument
+      summary: Upload a new document (version 1, indexing PENDING)
+      x-permission: document:upload
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, title, categoryCode, visibility]
+              properties:
+                file: { type: string, format: binary }
+                title: { type: string, maxLength: 300 }
+                description: { type: string, maxLength: 4000 }
+                categoryCode: { type: string }
+                visibility: { $ref: '#/components/schemas/Visibility' }
+                departmentCode: { type: string, pattern: '^$|^[a-z0-9][a-z0-9_-]{0,99}$' }
+      responses:
+        '201': { description: Created, headers: { Location: { schema: { type: string } } }, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '400': { description: Validation error, empty file, unknown category, extension does not match content, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Missing permission or department not managed by the caller, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: searchDocuments
+      summary: Active documents the caller may read, most recently updated first (read rule applied in the query)
+      x-permission: document:read:public or document:read:restricted
+      parameters:
+        - { name: q, in: query, description: Title or description contains (case-insensitive), schema: { type: string, maxLength: 200 } }
+        - { name: category, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: department, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: visibility, in: query, schema: { $ref: '#/components/schemas/Visibility' } }
+        - { name: indexingStatus, in: query, schema: { $ref: '#/components/schemas/IndexingStatus' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } }
+
+  /api/v1/documents/categories:
+    get:
+      operationId: listCategories
+      x-permission: document:read:public or document:read:restricted
+      responses:
+        '200': { description: Categories, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Category' } } } } }
+    post:
+      operationId: createCategory
+      x-permission: document:update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,99}$' }
+                name: { type: string, maxLength: 200 }
+                description: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/documents/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getDocument
+      x-permission: document:read:public or document:read:restricted
+      responses:
+        '200': { description: Document, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '404': { description: Unknown, deleted, or not readable by the caller, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    put:
+      operationId: updateDocument
+      summary: Title, description, category (publishes DocumentMetadataUpdated)
+      x-permission: document:update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, categoryCode]
+              properties:
+                title: { type: string, maxLength: 300 }
+                description: { type: [string, 'null'], maxLength: 4000 }
+                categoryCode: { type: string }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Concurrent change, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    delete:
+      operationId: deleteDocument
+      summary: Logical deletion (publishes DocumentDeleted; the AI context removes its chunks)
+      x-permission: document:delete
+      responses:
+        '204': { description: Deleted }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/documents/{id}/access:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      operationId: changeDocumentAccess
+      summary: Visibility and department (publishes DocumentAccessChanged; chunks follow)
+      x-permission: document:manage-access
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [visibility]
+              properties:
+                visibility: { $ref: '#/components/schemas/Visibility' }
+                departmentCode: { type: [string, 'null'], pattern: '^$|^[a-z0-9][a-z0-9_-]{0,99}$' }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '403': { description: Old or new department not managed by the caller, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/documents/{id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: listVersions
+      x-permission: document:read:public or document:read:restricted
+      responses:
+        '200': { description: Versions, newest first, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Version' } } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: addVersion
+      summary: Upload a new current version; indexing restarts (PENDING)
+      x-permission: document:update
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: New version, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+
+  /api/v1/documents/{id}/reindex:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: reindexDocument
+      summary: Resubmit a document whose indexing FAILED (publishes DocumentProcessingRequested, reason RETRY)
+      x-permission: document:update
+      responses:
+        '200': { description: Resubmitted (PENDING), content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '409': { description: Indexing status is not FAILED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  /api/v1/documents/{id}/content:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: downloadDocument
+      summary: Current version's file (attachment, original name, X-Content-Type-Options nosniff)
+      x-permission: document:read:public or document:read:restricted
+      responses:
+        '200': { description: File, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/documents/{id}/versions/{number}/content:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: downloadVersion
+      x-permission: document:read:public or document:read:restricted
+      responses:
+        '200': { description: File, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Visibility: { type: string, enum: [PUBLIC, RESTRICTED] }
+    IndexingStatus:
+      type: string
+      enum: [PENDING, INDEXED, FAILED]
+      description: Set from document.processing.results (Ingestion Worker)
+    Category:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+    Version:
+      type: object
+      properties:
+        number: { type: integer }
+        filename: { type: string }
+        contentType: { type: string, enum: [application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document, text/plain] }
+        sizeBytes: { type: integer }
+        sha256: { type: string }
+        uploadedAt: { type: string, format: date-time }
+        uploadedBy: { type: string, format: uuid }
+    DocumentResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        category: { type: object, properties: { code: { type: string }, name: { type: string } } }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        departmentCode: { type: [string, 'null'] }
+        indexingStatus: { $ref: '#/components/schemas/IndexingStatus' }
+        indexingError: { type: [string, 'null'], description: Reason from DocumentProcessingFailed (max 1000 characters) }
+        currentVersion: { $ref: '#/components/schemas/Version' }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+    DocumentPage:
+      type: object
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/DocumentResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+  responses:
+    Error:
+      description: Uniform error body
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

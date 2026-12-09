@@ -1,0 +1,28 @@
+openapi: 3.1.0
+info:
+  title: Shared schemas
+  version: 1.0.0
+  description: Schemas used by every service contract in this folder (uniform error body).
+paths: {}
+components:
+  schemas:
+    ErrorResponse:
+      description: |
+        Uniform error body of the API Gateway, the Spring services and the AI Service.
+        `fieldErrors` is present only for validation errors (400).
+      type: object
+      required: [timestamp, status, error, message, path]
+      properties:
+        timestamp: { type: string, format: date-time }
+        status: { type: integer, example: 403 }
+        error: { type: string, example: Forbidden }
+        message: { type: string }
+        path: { type: string, example: /api/v1/documents }
+        requestId: { type: [string, 'null'], description: X-Request-Id set by Nginx }
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
