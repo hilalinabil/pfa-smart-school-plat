@@ -53,7 +53,8 @@ def api(conninfo, tmp_path, issuer, monkeypatch):
            "AI_DB_PASSWORD": settings.ai_db_password, "EMBEDDING_PROVIDER": "fake",
            "EMBEDDING_MODEL": "fake-test-model", "EMBEDDING_DIMENSIONS": "768",
            "JWT_JWKS_URI": issuer.jwks_uri, "JWT_ISSUER": "identity-service",
-           "KAFKA_BOOTSTRAP_SERVERS": "unused:9092", "DOCUMENT_STORAGE_PATH": str(tmp_path)}
+           "KAFKA_BOOTSTRAP_SERVERS": "unused:9092", "DOCUMENT_STORAGE_PATH": str(tmp_path),
+           "LLM_PROVIDER": "fake", "LLM_MODEL": "fake-chat-model"}
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     get_settings.cache_clear()
@@ -184,3 +185,82 @@ def test_embedding_runtime_down_gives_503(api, issuer):
     response = retrieve(client, issuer.token(PUBLIC))
     assert response.status_code == 503
     assert "unavailable" in response.json()["message"]
+
+
+# ---------------------------------------------------------------------------- /internal/v1/answers
+
+def answer(client, token, **body):
+    return client.post("/internal/v1/answers", json={"question": "inscription"} | body,
+                       headers={"Authorization": f"Bearer {token}"} if token else {})
+
+
+def a_chunk(conninfo, visibility="PUBLIC"):
+    import psycopg
+    with psycopg.connect(conninfo) as conn:
+        return conn.execute("""SELECT content, document_id FROM document_chunk WHERE visibility = %s
+                               ORDER BY document_id, chunk_index LIMIT 1""", (visibility,)).fetchone()
+
+
+def test_answer_is_grounded_and_cites_a_readable_chunk(api, issuer):
+    client, corpus, conninfo = api
+    content, document_id = a_chunk(conninfo)
+    response = answer(client, issuer.token(PUBLIC), question=content)   # fake embeddings: exact text = score 1
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "ANSWERED" and body["model"] == "fake-chat-model"
+    assert body["answer"] == "Réponse de test fondée sur la source [1]."
+    [citation] = body["citations"]
+    assert citation["documentId"] == str(document_id) and citation["index"] == 1
+    assert set(citation) == {"index", "chunkId", "documentId", "versionNumber", "title", "filename",
+                             "pageNumber", "excerpt", "score"}
+
+
+def test_unrelated_question_gets_the_not_found_answer(api, issuer):
+    client, _, _ = api
+    body = answer(client, issuer.token(PUBLIC), question="Quelle est la recette de la pizza ?").json()
+    assert body["status"] == "NO_CONTEXT" and body["citations"] == []
+    assert body["answer"].startswith("Je ne trouve pas cette information")
+
+
+def test_restricted_text_is_never_used_for_a_student(api, issuer):
+    client, _, conninfo = api
+    content, _ = a_chunk(conninfo, "RESTRICTED")
+    student = answer(client, issuer.token(PUBLIC), question=content).json()
+    assert all(c["documentId"] not in student.get("answer", "") for c in student["citations"])
+    assert all(c["score"] < 0.99 for c in student["citations"])        # the exact chunk was not retrieved
+    admin = answer(client, issuer.token(RESTRICTED), question=content).json()
+    assert admin["status"] == "ANSWERED" and admin["citations"][0]["score"] > 0.99
+
+
+def test_history_and_validation(api, issuer):
+    client, _, _ = api
+    ok = answer(client, issuer.token(PUBLIC), history=[{"role": "user", "content": "Bonjour"},
+                                                        {"role": "assistant", "content": "Bonjour !"}])
+    assert ok.status_code == 200
+    for bad in ({"history": [{"role": "system", "content": "x"}]}, {"question": ""}, {"history": [{"role": "user"}]},
+                {"visibility": "RESTRICTED"}):
+        assert answer(client, issuer.token(PUBLIC), **bad).status_code == 400
+
+
+def test_answers_need_a_valid_token_and_a_read_permission(api, issuer):
+    client, _, _ = api
+    assert answer(client, None).status_code == 401
+    assert answer(client, issuer.token(["assistant:use"])).status_code == 403
+
+
+def test_model_timeout_gives_504_and_failure_gives_503(api, issuer):
+    client, _, conninfo = api
+    from app.rag.answering import AnswerGenerator
+    from tests.support import RecordingChatModel
+    content, _ = a_chunk(conninfo)
+    original = client.app.state.answers
+    try:
+        client.app.state.answers = AnswerGenerator(RecordingChatModel.create(error=TimeoutError("slow")), 0.3, 6)
+        response = answer(client, issuer.token(PUBLIC), question=content)
+        assert response.status_code == 504 and "in time" in response.json()["message"]
+        client.app.state.answers = AnswerGenerator(RecordingChatModel.create(error=ConnectionError("down")), 0.3, 6)
+        response = answer(client, issuer.token(PUBLIC), question=content)
+        assert response.status_code == 503 and "language model" in response.json()["message"]
+    finally:
+        client.app.state.answers = original
+    assert "ai_answer_requests_total" in client.get("/metrics").text

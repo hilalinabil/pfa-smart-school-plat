@@ -1,0 +1,25 @@
+# Test configuration: replaces src/main/resources/application.yml on the test classpath,
+# so tests never contact a Config Server, Eureka or the Identity & Access Service.
+# PostgreSQL and Kafka come from Testcontainers; tokens are signed with a test key (TestTokens);
+# the AI Service is a local stub (AiServiceStub) whose URL is set by the tests.
+spring:
+  application:
+    name: assistant-service
+  cloud:
+    config:
+      enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+eureka:
+  client:
+    enabled: false
+
+assistant:
+  ai:
+    base-url: http://localhost:1        # replaced per test class (@DynamicPropertySource)
+    timeout: 2s
+  outbox:
+    poll-interval: 200ms

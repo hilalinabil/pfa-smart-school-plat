@@ -6,7 +6,7 @@ import re
 import time
 import uuid
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -21,7 +21,9 @@ from app.config import Settings, get_settings
 from app.db.connection import create_pool
 from app.db.startup import prepare_database
 from app.embeddings.factory import EmbeddingConfigurationError, create_embeddings
+from app.llm.factory import ChatModelConfigurationError, create_chat_model
 from app.logging_setup import setup_logging
+from app.rag.answering import AnswerGenerator, HistoryMessage, retrieval_query
 from app.retrieval.access import CallerAccess
 from app.retrieval.retriever import AccessFilteredRetriever
 from app.retrieval.search import ChunkSearch
@@ -32,6 +34,9 @@ log = logging.getLogger("app.api")
 RETRIEVALS = Counter("ai_retrieval_requests_total", "Retrieval requests", ["outcome"])
 RETRIEVAL_SECONDS = Histogram("ai_retrieval_seconds", "Embedding + search time",
                               buckets=(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30))
+ANSWERS = Counter("ai_answer_requests_total", "Answer requests", ["outcome"])
+ANSWER_SECONDS = Histogram("ai_answer_seconds", "Retrieval + generation time",
+                           buckets=(1, 2, 5, 10, 20, 30, 60, 90, 120, 180))
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 _CATEGORY = r"^[a-z0-9][a-z0-9_-]{0,99}$"
 
@@ -43,6 +48,40 @@ class RetrieveRequest(BaseModel):
     query: Annotated[str, Field(min_length=1, max_length=2000)]
     topK: Annotated[int, Field(ge=1, le=20)] = 5
     categoryCodes: Annotated[list[Annotated[str, Field(pattern=_CATEGORY)]] | None, Field(max_length=20)] = None
+
+
+class HistoryMessageDto(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["user", "assistant"]
+    content: Annotated[str, Field(min_length=1, max_length=8000)]
+
+
+class AnswerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: Annotated[str, Field(min_length=1, max_length=2000)]
+    history: Annotated[list[HistoryMessageDto], Field(max_length=20)] = []
+    topK: Annotated[int, Field(ge=1, le=20)] | None = None
+    categoryCodes: Annotated[list[Annotated[str, Field(pattern=_CATEGORY)]] | None, Field(max_length=20)] = None
+
+
+class CitationDto(BaseModel):
+    index: int
+    chunkId: str
+    documentId: str
+    versionNumber: int
+    title: str
+    filename: str
+    pageNumber: int | None
+    excerpt: str
+    score: float
+
+
+class AnswerResponse(BaseModel):
+    status: Literal["ANSWERED", "NO_CONTEXT"]
+    answer: str
+    citations: list[CitationDto]
+    model: str
+    embeddingModel: str
 
 
 class RetrievedChunkDto(BaseModel):
@@ -75,7 +114,10 @@ async def lifespan(app: FastAPI):
     app.state.pool = create_pool(settings.database_url())
     app.state.search = ChunkSearch(app.state.pool)
     app.state.verifier = TokenVerifier(settings.jwt_jwks_uri, settings.jwt_issuer)
-    log.info("AI Service ready; embedding model %s (%s)", settings.embedding_model, settings.embedding_provider)
+    app.state.answers = AnswerGenerator(create_chat_model(settings), settings.answer_min_score,
+                                        settings.answer_history_messages)
+    log.info("AI Service ready; embedding model %s (%s), chat model %s (%s)", settings.embedding_model,
+             settings.embedding_provider, settings.llm_model, settings.llm_provider)
     yield
     app.state.pool.close()
 
@@ -150,6 +192,49 @@ def create_app() -> FastAPI:
                                       content=d.page_content, score=d.metadata["score"]) for d in documents],
             embeddingModel=request.app.state.settings.embedding_model)
 
+    @app.post("/internal/v1/answers", response_model=AnswerResponse)
+    async def answer(body: AnswerRequest, request: Request,
+                     access: Annotated[CallerAccess, Depends(caller_access)]):
+        if not access.reads_anything:
+            ANSWERS.labels("forbidden").inc()
+            raise ApiError(403, "The token grants no document read permission")
+        state = request.app.state
+        history = [HistoryMessage(m.role, m.content) for m in body.history]
+        retriever = AccessFilteredRetriever(
+            embeddings=state.embeddings, search=state.search, access=access,
+            top_k=body.topK or state.settings.answer_top_k, categories=body.categoryCodes)
+        started = time.monotonic()
+        try:
+            documents = await run_in_threadpool(retriever.invoke, retrieval_query(body.question, history))
+        except EmbeddingConfigurationError:
+            raise
+        except Exception as e:
+            if _is_database_error(e):
+                raise
+            ANSWERS.labels("embedding-unavailable").inc()
+            raise ApiError(503, "The embedding service is unavailable; retry later") from e
+        try:
+            result = await run_in_threadpool(state.answers.answer, body.question, history, documents)
+        except ChatModelConfigurationError:
+            raise
+        except Exception as e:
+            if _is_timeout(e):
+                log.warning("Chat model timed out [%s]", request.state.request_id)
+                ANSWERS.labels("timeout").inc()
+                raise ApiError(504, "The language model did not answer in time; retry later") from e
+            log.warning("Chat model unavailable [%s]: %s", request.state.request_id, type(e).__name__)
+            ANSWERS.labels("llm-unavailable").inc()
+            raise ApiError(503, "The language model is unavailable; retry later") from e
+        ANSWER_SECONDS.observe(time.monotonic() - started)
+        ANSWERS.labels(result.status.lower()).inc()
+        return AnswerResponse(
+            status=result.status, answer=result.text,
+            citations=[CitationDto(index=c.index, chunkId=c.chunk_id, documentId=c.document_id,
+                                   versionNumber=c.version_number, title=c.title, filename=c.filename,
+                                   pageNumber=c.page_number, excerpt=c.excerpt, score=c.score)
+                       for c in result.citations],
+            model=state.settings.llm_model, embeddingModel=state.settings.embedding_model)
+
     @app.get("/health/live", include_in_schema=False)
     def live():
         return {"status": "UP"}
@@ -169,6 +254,16 @@ def create_app() -> FastAPI:
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     return app
+
+
+def _is_timeout(e: BaseException | None) -> bool:
+    """True if the error, or one it was raised from, is a timeout (httpx, openai, asyncio)."""
+    seen = 0
+    while e is not None and seen < 10:
+        if isinstance(e, TimeoutError) or "timeout" in type(e).__name__.lower():
+            return True
+        e, seen = e.__cause__ or e.__context__, seen + 1
+    return False
 
 
 def _is_database_error(e: Exception) -> bool:

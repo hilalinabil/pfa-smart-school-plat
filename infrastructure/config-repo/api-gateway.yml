@@ -43,6 +43,10 @@ spring:
               uri: lb://assistant-service
               predicates:
                 - Path=/api/v1/assistant/**
+              # A language model answer can take long on CPU: more than the default 10s.
+              # Chain: LLM_TIMEOUT_SECONDS < AI_SERVICE_TIMEOUT < this < Nginx (120s).
+              metadata:
+                response-timeout: 110000   # ms
             - id: notification-service
               uri: lb://notification-service
               predicates:

@@ -18,6 +18,7 @@ BASE = dict(postgres_host="unused", postgres_port=5432, ai_db_name="unused", ai_
             ai_db_password="test-only", embedding_provider="fake", embedding_model="fake-test-model",
             embedding_dimensions=768, kafka_bootstrap_servers="unused:9092",
             document_storage_path="/nonexistent", jwt_issuer="identity-service",
+            llm_provider="fake", llm_model="fake-chat-model",
             jwt_jwks_uri="http://unused/.well-known/jwks.json")
 
 
@@ -64,3 +65,28 @@ def processing_requested(storage: Path, sample: str, content_type: str, document
 
 def as_bytes(event: dict) -> bytes:
     return json.dumps(event).encode()
+
+
+class RecordingChatModel:
+    """Builds a LangChain chat model that records the messages it receives and replies with
+    ``reply`` (or raises ``error``)."""
+
+    @staticmethod
+    def create(reply: str = "", error: Exception | None = None):
+        from langchain_core.language_models import BaseChatModel
+        from langchain_core.messages import AIMessage
+        from langchain_core.outputs import ChatGeneration, ChatResult
+
+        class _Model(BaseChatModel):
+            calls: list = []
+
+            @property
+            def _llm_type(self) -> str:
+                return "recording"
+
+            def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+                self.calls.append(messages)
+                if error is not None:
+                    raise error
+                return ChatResult(generations=[ChatGeneration(message=AIMessage(reply))])
+        return _Model(calls=[])

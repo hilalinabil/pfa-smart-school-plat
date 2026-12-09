@@ -21,5 +21,6 @@
         <module>services/identity-service</module>
         <module>services/user-service</module>
         <module>services/document-service</module>
+        <module>services/assistant-service</module>
     </modules>
 </project>

@@ -13,7 +13,7 @@ Every message value is a JSON object:
 | `eventType` | string | E.g. `UserRegistered`. Consumers ignore types they do not use. |
 | `eventVersion` | integer | Version of the payload schema of this `eventType`. Currently `1`. |
 | `occurredAt` | ISO-8601 instant | When the change was committed (UTC). |
-| `producer` | string | Service ID of the publisher, e.g. `user-service`, `document-service`, `ingestion-worker`. |
+| `producer` | string | Service ID of the publisher, e.g. `user-service`, `document-service`, `ingestion-worker`, `assistant-service`. |
 | `correlationId` | string, nullable | `X-Request-Id` of the HTTP request that caused the event. |
 | `payload` | object | Event-specific data, see the topic files. |
 
@@ -42,7 +42,8 @@ processed in order. A Kafka header `eventType` repeats the event type.
 | `user.events` | user-service | userId | [user.events.md](user.events.md) |
 | `document.events` | document-service | documentId | [document.events.md](document.events.md) |
 | `document.processing.results` | ingestion-worker (Phase 5) | documentId | [document.processing.results.md](document.processing.results.md) |
-| `request.events`, `assistant.events` | later phases | | |
+| `assistant.events` | assistant-service (Phase 6) | conversationId | [assistant.events.md](assistant.events.md) |
+| `request.events` | later phases | | |
 
 ## Dead-letter topics (created by `infrastructure/kafka/create-topics.sh`)
 

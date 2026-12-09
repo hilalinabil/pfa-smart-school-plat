@@ -1,0 +1,234 @@
+openapi: 3.1.0
+info:
+  title: Assistant Service
+  version: 1.0.0
+  description: |
+    The user's conversations with the AI assistant (README §4.3, §7.2). Each question is answered by
+    the AI Service (contracts/openapi/ai-service.yaml) **from the documents the user may read**, with
+    the sources it used. Question, answer and sources are stored together, then
+    `AssistantQuestionAnswered` is published on `assistant.events` (contracts/events/).
+
+    **Ownership:** a conversation belongs to the user who created it (token `sub`). Another user's
+    conversation answers 404, whatever their permissions. Every operation needs `assistant:use`.
+
+    **Answers:** `answerStatus` `ANSWERED` = written from the documents, with `[n]` markers matching
+    `citations[].index`; `NO_CONTEXT` = the documents the user may read do not contain the answer,
+    and the assistant says so instead of guessing.
+
+    **Failures:** nothing is stored when the AI Service fails; the user can ask again. 503 = AI
+    runtime unavailable, 504 = no answer within `AI_SERVICE_TIMEOUT`, 502 = unexpected AI Service
+    response.
+
+    **Retention:** conversations without activity for `ASSISTANT_RETENTION_DAYS` are deleted with
+    their messages and sources.
+servers:
+  - url: http://localhost
+    description: Nginx (development)
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/assistant/conversations:
+    post:
+      operationId: createConversation
+      summary: Start a conversation
+      x-permission: assistant:use
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                  description: Optional. Without it the title is "Nouvelle conversation" until the first question becomes the title.
+      responses:
+        '201': { description: Created, headers: { Location: { schema: { type: string } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationSummary' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listConversations
+      summary: The caller's conversations, most recently active first
+      x-permission: assistant:use
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content: { type: array, items: { $ref: '#/components/schemas/ConversationSummary' } }
+                  page: { type: integer }
+                  size: { type: integer }
+                  totalElements: { type: integer }
+                  totalPages: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/assistant/conversations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getConversation
+      summary: A conversation with all its messages and cited sources
+      x-permission: assistant:use
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationDetail' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { description: Not found or owned by someone else, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    patch:
+      operationId: renameConversation
+      summary: Rename a conversation
+      x-permission: assistant:use
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationSummary' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteConversation
+      summary: Delete a conversation with its messages and sources
+      x-permission: assistant:use
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/assistant/conversations/{id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: askQuestion
+      summary: Ask a question; returns the stored question and answer with its sources
+      description: |
+        The last 10 messages of the conversation are sent with the question, so follow-up questions
+        ("and is the grade capped?") work. The answer usually takes a few seconds; the gateway allows
+        up to 110 s on this route.
+      x-permission: assistant:use
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string, minLength: 1, maxLength: 2000 }
+                categoryCodes:
+                  type: array
+                  maxItems: 20
+                  description: Optional. Only search documents of these categories. Access rights always come from the token.
+                  items: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,99}$' }
+            example:
+              question: Quand a lieu la session de rattrapage ?
+      responses:
+        '201':
+          description: Answered (or NO_CONTEXT) and stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversationId, conversationTitle, question, answer]
+                properties:
+                  conversationId: { type: string, format: uuid }
+                  conversationTitle: { type: string }
+                  question: { $ref: '#/components/schemas/Message' }
+                  answer: { $ref: '#/components/schemas/Message' }
+              example:
+                conversationId: 3f1e9a52-0d2b-4f7e-9a51-2b0c8f6e1a10
+                conversationTitle: Quand a lieu la session de rattrapage ?
+                question: { id: '9c…', seq: 1, role: USER, content: 'Quand a lieu la session de rattrapage ?', createdAt: '2026-12-09T10:00:00Z' }
+                answer:
+                  id: 0d…
+                  seq: 2
+                  role: ASSISTANT
+                  content: La session de rattrapage a lieu du 5 au 16 juillet 2027 [1].
+                  answerStatus: ANSWERED
+                  model: llama3.2
+                  latencyMs: 2140
+                  createdAt: '2026-12-09T10:00:02Z'
+                  citations:
+                    - { index: 1, documentId: '7a…', versionNumber: 1, title: Règlement des examens 2026-2027, filename: reglement-examens.pdf, pageNumber: 2, excerpt: "Session de rattrapage : du 5 au 16 juillet 2027…", score: 0.56 }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { description: Missing `assistant:use`, or the token may not read any document, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: The conversation is full (200 messages); start a new one, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '502': { description: Unexpected AI Service response; nothing stored, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '503': { description: AI runtime unavailable; nothing stored, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '504': { description: No answer within AI_SERVICE_TIMEOUT; nothing stored, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    ConversationSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        messageCount: { type: integer, description: Questions + answers }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, description: Last question or rename }
+    ConversationDetail:
+      allOf:
+        - $ref: '#/components/schemas/ConversationSummary'
+        - type: object
+          properties:
+            messages: { type: array, items: { $ref: '#/components/schemas/Message' } }
+    Message:
+      type: object
+      required: [id, seq, role, content, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        seq: { type: integer, minimum: 1, description: Order in the conversation }
+        role: { type: string, enum: [USER, ASSISTANT] }
+        content: { type: string }
+        answerStatus: { type: string, enum: [ANSWERED, NO_CONTEXT], description: Assistant messages only }
+        model: { type: string, description: 'Assistant messages only: chat model that wrote the answer' }
+        latencyMs: { type: integer, description: 'Assistant messages only' }
+        createdAt: { type: string, format: date-time }
+        citations:
+          type: array
+          description: Assistant messages only (empty for NO_CONTEXT)
+          items: { $ref: '#/components/schemas/Citation' }
+    Citation:
+      type: object
+      description: A source of the answer, as it was when the answer was written.
+      properties:
+        index: { type: integer, minimum: 1, description: 'The [n] used in the answer' }
+        documentId: { type: string, format: uuid, description: 'Open it with GET /api/v1/documents/{documentId}' }
+        versionNumber: { type: integer }
+        title: { type: string }
+        filename: { type: string }
+        pageNumber: { type: [integer, 'null'] }
+        excerpt: { type: string, description: Start of the cited extract (≤ 300 characters) }
+        score: { type: number, description: Cosine similarity with the question }
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+  responses:
+    Error:
+      description: Uniform error body
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

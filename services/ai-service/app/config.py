@@ -38,6 +38,23 @@ class Settings(BaseSettings):
     embedding_base_url: str = ""          # not used by every provider (e.g. openai, fake)
     embedding_api_key: str = Field(default="", repr=False)
 
+    # Chat model for answer generation (LangChain), same pattern as the embedding model
+    # (app/llm/factory.py): ollama | openai-compatible | openai | fake (tests only).
+    llm_provider: str
+    llm_model: str
+    llm_base_url: str = ""
+    llm_api_key: str = Field(default="", repr=False)
+    llm_temperature: float = 0.1          # factual answers: little creativity
+    llm_max_tokens: int = 700             # answer length limit
+    llm_context_tokens: int = 8192        # model context window (Ollama num_ctx)
+    llm_timeout_seconds: float = 120.0    # one generation; the caller's timeout must be longer
+
+    # Answering (RAG): below this cosine similarity of the best chunk, the documents are
+    # considered not to contain the answer and the model is not called. Model-specific.
+    answer_min_score: float = 0.30
+    answer_top_k: int = 5
+    answer_history_messages: int = 6      # earlier messages given to the model
+
     # Chunking
     chunk_size: int = 1000          # characters
     chunk_overlap: int = 150

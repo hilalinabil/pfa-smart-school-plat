@@ -1,0 +1,35 @@
+# assistant-service: only what differs from application.yml.
+# Secrets come from the container environment (.env), never from this file.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${ASSISTANT_DB_NAME}
+    username: ${ASSISTANT_DB_USER}
+    password: ${ASSISTANT_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # the schema is owned by Flyway (src/main/resources/db/migration)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWKS_URI}
+          issuer-uri: ${JWT_ISSUER}
+
+assistant:
+  ai:
+    # AI Service (Python, internal only; not in Eureka): Docker DNS name.
+    base-url: ${AI_SERVICE_URL}
+    # Must be longer than the AI Service's LLM_TIMEOUT_SECONDS and shorter than the gateway's
+    # assistant route timeout (110s) and Nginx (120s), so the user gets a clean 504.
+    timeout: ${AI_SERVICE_TIMEOUT}
+  conversation:
+    history-messages: 10          # earlier messages sent to the AI Service with a question
+    max-messages: 200             # per conversation (questions + answers)
+  retention:
+    days: ${ASSISTANT_RETENTION_DAYS}   # conversations without activity for longer are deleted
+    cron: "0 15 3 * * *"
+
+info:
+  description: Assistant Service - conversations, chat messages and cited sources; calls the AI Service.

@@ -16,10 +16,10 @@ has its own classes matching them. A change here comes first, then the producer 
 | user-service | [openapi/user-service.yaml](openapi/user-service.yaml) | [`user.events`](events/user.events.md) | [`identity.events`](events/identity.events.md) (account status) |
 | document-service | [openapi/document-service.yaml](openapi/document-service.yaml) | [`document.events`](events/document.events.md) | [`document.processing.results`](events/document.processing.results.md) |
 | ai-service: Ingestion Worker | none | [`document.processing.results`](events/document.processing.results.md) | [`document.events`](events/document.events.md) |
-| ai-service: AI Service | [openapi/ai-service.yaml](openapi/ai-service.yaml) (internal) | none | none |
+| ai-service: AI Service | [openapi/ai-service.yaml](openapi/ai-service.yaml) (internal: retrieve, answers) | none | none |
+| assistant-service | [openapi/assistant-service.yaml](openapi/assistant-service.yaml) (calls ai-service answers) | [`assistant.events`](events/assistant.events.md) | none |
 
-Later phases add `request.events`, `assistant.events` and the Request, Assistant, Notification,
-Audit and Reporting contracts.
+Later phases add `request.events` and the Request, Notification, Audit and Reporting contracts.
 
 ## Shared rules (summary)
 

@@ -8,7 +8,8 @@ on an operation is the permission the caller's access token must carry in `perms
 | [identity-service.yaml](identity-service.yaml) | Identity & Access | Public, `/api/v1/auth/**`, `/api/v1/access/**` (JWKS internal only) | Angular, every service (JWKS) | Phase 3 |
 | [user-service.yaml](user-service.yaml) | User Profile | Public, `/api/v1/users/**` | Angular | Phase 3 |
 | [document-service.yaml](document-service.yaml) | Document | Public, `/api/v1/documents/**` | Angular, seed script | Phase 4 |
-| [ai-service.yaml](ai-service.yaml) | AI Service (Python) | **Internal only**, `/internal/v1/**` | Assistant Service (Phase 6) | Phase 5 |
+| [assistant-service.yaml](assistant-service.yaml) | Assistant | Public, `/api/v1/assistant/**` | Angular | Phase 6 |
+| [ai-service.yaml](ai-service.yaml) | AI Service (Python) | **Internal only**, `/internal/v1/**` (retrieve: Phase 5, answers: Phase 6) | Assistant Service | Phase 5 |
 | [common.yaml](common.yaml) | Shared schemas | | | |
 
 Public paths are reached through Nginx (`http://<host>/api/...`) and the API Gateway (README §5

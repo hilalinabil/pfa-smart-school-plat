@@ -20,7 +20,10 @@ info:
 
     This is the same rule as document-service (`CallerAccess.canRead`).
 
-    Phase 5 provides retrieval. Answer generation (`/v1/answers`) is added in Phase 6.
+    **Answers** (Phase 6): retrieval as above, then a chat model writes the answer **only from
+    the retrieved extracts** and cites them `[n]`. When no extract is relevant enough
+    (best cosine similarity below `ANSWER_MIN_SCORE`) the model is not called and the answer is a
+    fixed "not found" message (`status: NO_CONTEXT`). Model runtime and models are configuration.
 servers:
   - url: http://ai-service:8000
     description: Docker network (platform-net)
@@ -55,6 +58,48 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '503':
           description: The embedding provider (e.g. Ollama) is unavailable. The caller may retry later.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /internal/v1/answers:
+    post:
+      operationId: answer
+      summary: Answer a question from the documents the caller may read, with citations
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      security:
+        - forwardedUserToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnswerRequest' }
+            example:
+              question: "Et la note est-elle plafonnée ?"
+              history:
+                - { role: user, content: "Quand a lieu la session de rattrapage ?" }
+                - { role: assistant, content: "Elle a lieu du 5 au 16 juillet 2027 [1]." }
+      responses:
+        '200':
+          description: An answer (ANSWERED) or the fixed "not found" message (NO_CONTEXT).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnswerResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403':
+          description: The token has neither `document:read:public` nor `document:read:restricted`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The embedding or the language model runtime is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '504':
+          description: The language model did not answer within `LLM_TIMEOUT_SECONDS`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -105,6 +150,67 @@ components:
           maxItems: 20
           items: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,99}$' }
           description: Optional; only chunks of these categories. Narrows results, never widens access.
+
+    AnswerRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 2000 }
+        history:
+          type: array
+          maxItems: 20
+          default: []
+          description: |
+            Earlier messages of the conversation, oldest first (the last `ANSWER_HISTORY_MESSAGES`
+            are given to the model). The previous user message is also used to search, so follow-up
+            questions work.
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, content]
+            properties:
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string, minLength: 1, maxLength: 8000 }
+        topK: { type: integer, minimum: 1, maximum: 20, description: 'Default: ANSWER_TOP_K' }
+        categoryCodes:
+          type: array
+          maxItems: 20
+          items: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,99}$' }
+
+    AnswerResponse:
+      type: object
+      required: [status, answer, citations, model, embeddingModel]
+      properties:
+        status:
+          type: string
+          enum: [ANSWERED, NO_CONTEXT]
+          description: NO_CONTEXT = the documents the caller may read do not contain the answer.
+        answer:
+          type: string
+          description: Text with `[n]` markers referring to `citations[].index`.
+        citations:
+          type: array
+          description: |
+            Sources referenced by the answer. If the model gave no `[n]` marker, the closest extracts
+            it was given (at most 3). Empty for NO_CONTEXT.
+          items: { $ref: '#/components/schemas/Citation' }
+        model: { type: string, description: Chat model, e.g. `llama3.2` }
+        embeddingModel: { type: string }
+
+    Citation:
+      type: object
+      required: [index, chunkId, documentId, versionNumber, title, filename, excerpt, score]
+      properties:
+        index: { type: integer, minimum: 1, description: 'The `[n]` used in the answer' }
+        chunkId: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        versionNumber: { type: integer, minimum: 1 }
+        title: { type: string }
+        filename: { type: string }
+        pageNumber: { type: [integer, 'null'], minimum: 1 }
+        excerpt: { type: string, maxLength: 301, description: Start of the extract (≤ 300 characters + …) }
+        score: { type: number }
 
     RetrieveResponse:
       type: object

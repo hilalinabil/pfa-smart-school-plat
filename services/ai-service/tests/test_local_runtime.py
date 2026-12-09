@@ -30,3 +30,23 @@ def test_real_runtime(provider, base_url):
     def cosine(a, b):
         return sum(x * y for x, y in zip(a, b)) / (sum(x * x for x in a) ** .5 * sum(y * y for y in b) ** .5)
     assert cosine(question, close) > cosine(question, unrelated)
+
+
+CHAT_MODEL = os.environ.get("OLLAMA_TEST_CHAT_MODEL", "llama3.2")
+
+
+@pytest.mark.parametrize("provider,base_url", [("ollama", URL), ("openai-compatible", f"{URL}/v1")])
+def test_real_chat_model_answers_from_the_extract_and_cites_it(provider, base_url):
+    from langchain_core.documents import Document
+
+    from app.llm.factory import create_chat_model
+    from app.rag.answering import ANSWERED, AnswerGenerator
+
+    model = create_chat_model(make_settings(llm_provider=provider, llm_model=CHAT_MODEL, llm_base_url=base_url))
+    extract = Document(page_content="La session de rattrapage se déroule du 5 au 16 juillet 2027.", metadata={
+        "chunkId": "c1", "documentId": "d1", "versionNumber": 1, "title": "Calendrier", "filename": "c.pdf",
+        "pageNumber": 1, "score": 0.8})
+    result = AnswerGenerator(model, 0.3, 6).answer("Quand a lieu le rattrapage ?", [], [extract])
+    assert result.status == ANSWERED
+    assert "16 juillet" in result.text
+    assert [c.chunk_id for c in result.citations] == ["c1"]

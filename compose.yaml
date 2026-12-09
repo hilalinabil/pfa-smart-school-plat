@@ -45,6 +45,12 @@ x-ai-env: &ai-env
   EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS}
   EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL}
   EMBEDDING_API_KEY: ${EMBEDDING_API_KEY}
+  LLM_PROVIDER: ${LLM_PROVIDER}
+  LLM_MODEL: ${LLM_MODEL}
+  LLM_BASE_URL: ${LLM_BASE_URL}
+  LLM_API_KEY: ${LLM_API_KEY}
+  LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS}
+  ANSWER_MIN_SCORE: ${ANSWER_MIN_SCORE}
   CHUNK_SIZE: ${CHUNK_SIZE}
   CHUNK_OVERLAP: ${CHUNK_OVERLAP}
   KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
@@ -334,6 +340,42 @@ services:
         limits:
           memory: 512m
 
+  # Conversations and chat messages; calls the AI Service for every question (README §7.2).
+  assistant-service:
+    <<: *spring-service
+    build: ./services/assistant-service
+    image: university-platform/assistant-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy   # JWKS for token verification
+      ai-service:
+        condition: service_started   # questions fail with a clear 503 until it is ready
+    environment:
+      <<: [*spring-client-env, *kafka-client-env]
+      SERVER_PORT: 8084
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      ASSISTANT_DB_NAME: ${ASSISTANT_DB_NAME}
+      ASSISTANT_DB_USER: ${ASSISTANT_DB_USER}
+      ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_JWKS_URI: ${JWT_JWKS_URI}
+      AI_SERVICE_URL: ${AI_SERVICE_URL}
+      AI_SERVICE_TIMEOUT: ${AI_SERVICE_TIMEOUT}
+      ASSISTANT_RETENTION_DAYS: ${ASSISTANT_RETENTION_DAYS}
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
   # ---------------------------------------------------------------- AI context (Phase 5)
 
   # Local model runtime (profile "ollama"). Internal only: no host port.
@@ -357,7 +399,7 @@ services:
         limits:
           memory: ${OLLAMA_MEMORY_LIMIT}
 
-  # Downloads the configured embedding model once (kept in the ollama-models volume).
+  # Downloads the configured embedding and chat models once (kept in the ollama-models volume).
   ollama-init:
     image: ollama/ollama:0.40.21
     profiles: [ollama]
@@ -369,7 +411,8 @@ services:
     environment:
       OLLAMA_HOST: ollama:11434
       EMBEDDING_MODEL: ${EMBEDDING_MODEL}
-    entrypoint: ["/bin/sh", "-c", "ollama pull \"$$EMBEDDING_MODEL\""]
+      LLM_MODEL: ${LLM_MODEL}
+    entrypoint: ["/bin/sh", "-c", "ollama pull \"$$EMBEDDING_MODEL\" && ollama pull \"$$LLM_MODEL\""]
 
   # Retrieval API for the Assistant Service. Internal only: not routed by Nginx or the gateway.
   ai-service:
