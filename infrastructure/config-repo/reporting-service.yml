@@ -1,0 +1,25 @@
+# reporting-service: only what differs from application.yml.
+# Secrets come from the container environment (.env), never from this file.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${REPORTING_DB_NAME}
+    username: ${REPORTING_DB_USER}
+    password: ${REPORTING_DB_PASSWORD}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWKS_URI}
+          issuer-uri: ${JWT_ISSUER}
+  kafka:
+    consumer:
+      # First start: rebuild the read models from everything still kept by Kafka (idempotent on
+      # eventId), so the statistics also cover what happened before the service was deployed.
+      auto-offset-reset: earliest
+
+reporting:
+  time-zone: ${REPORTING_TIME_ZONE}     # calendar used for "per day" figures
+
+info:
+  description: Reporting Service - statistics read models built from domain events.

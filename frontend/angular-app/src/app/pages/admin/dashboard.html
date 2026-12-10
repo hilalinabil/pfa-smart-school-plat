@@ -1,31 +1,80 @@
 <div class="page">
-  <div class="page-header"><h1>Tableau de bord</h1></div>
+  <div class="page-header">
+    <h1>Tableau de bord</h1>
+    @if (report(); as r) {
+      <span class="muted small">{{ r.scope.all ? 'Toute la plateforme' : 'Vos départements : ' + (r.scope.departments.join(', ') || 'aucun') }}</span>
+    }
+  </div>
+
+  @if (error()) { <div class="toast-error">{{ error() }}</div> }
 
   <div class="tiles">
     @for (t of tiles(); track t.label) {
-      <a class="tile card" [routerLink]="t.link">
-        <div class="tile-head"><mat-icon>{{ t.icon }}</mat-icon>{{ t.label }}</div>
-        <div class="value">{{ t.value ?? '—' }}</div>
-        @if (t.hint) { <div class="muted small">{{ t.hint }}</div> }
-      </a>
+      @if (t.link) {
+        <a class="tile card" [routerLink]="t.link">
+          <div class="tile-head"><mat-icon>{{ t.icon }}</mat-icon>{{ t.label }}</div>
+          <div class="value">{{ t.value }}</div>
+          @if (t.hint) { <div class="muted small">{{ t.hint }}</div> }
+        </a>
+      } @else {
+        <div class="tile card">
+          <div class="tile-head"><mat-icon>{{ t.icon }}</mat-icon>{{ t.label }}</div>
+          <div class="value">{{ t.value }}</div>
+          @if (t.hint) { <div class="muted small">{{ t.hint }}</div> }
+        </div>
+      }
     }
   </div>
 
   <div class="columns">
-    @if (byStatus().length && auth.hasAny('request:read:all', 'request:read:department')) {
+    @if (report()) {
       <section class="card">
         <h2>Demandes par statut</h2>
-        <div class="muted small">{{ auth.has('request:read:all') ? 'Toutes les demandes' : 'Demandes de vos départements' }}</div>
+        <div class="muted small">{{ report()!.requests.total }} demandes au total</div>
         <div class="bars" role="table" aria-label="Demandes par statut">
-          @for (s of byStatus(); track s.status) {
+          @for (s of byStatus(); track s.key) {
             <div class="bar-row" role="row" [title]="s.label + ' : ' + s.count">
               <span class="bar-label" role="rowheader">{{ s.label }}</span>
-              <span class="bar-track"><span class="bar" [style.width]="width(s.count)"></span></span>
+              <span class="bar-track"><span class="bar" [style.width]="width(s.count, byStatus())"></span></span>
               <span class="bar-value" role="cell">{{ s.count }}</span>
             </div>
           }
         </div>
       </section>
+
+      <section class="card">
+        <h2>Demandes déposées par jour</h2>
+        <div class="muted small">{{ perDayTotal() }} sur les {{ report()!.periodDays }} derniers jours</div>
+        <div class="columns-chart" role="table" aria-label="Demandes déposées par jour">
+          @for (d of perDay(); track d.date) {
+            <div class="col" role="row" [title]="(d.date | date: 'EEEE d MMMM') + ' : ' + d.count">
+              <span class="col-bar" role="cell" [style.height]="height(d.count)"></span>
+            </div>
+          }
+        </div>
+        @if (perDay().length) {
+          <div class="axis muted small">
+            <span>{{ perDay()[0].date | date: 'd MMM' }}</span>
+            <span>max {{ perDayMax() }} / jour</span>
+            <span>aujourd’hui</span>
+          </div>
+        }
+      </section>
+
+      @if (byType().length) {
+        <section class="card">
+          <h2>Demandes par type</h2>
+          <div class="bars" role="table" aria-label="Demandes par type">
+            @for (t of byType(); track t.key) {
+              <div class="bar-row" role="row" [title]="t.label + ' : ' + t.count">
+                <span class="bar-label" role="rowheader">{{ t.label }}</span>
+                <span class="bar-track"><span class="bar" [style.width]="width(t.count, byType())"></span></span>
+                <span class="bar-value" role="cell">{{ t.count }}</span>
+              </div>
+            }
+          </div>
+        </section>
+      }
     }
 
     @if (recent().length) {
@@ -40,5 +89,7 @@
       </section>
     }
   </div>
-  <p class="muted small">Statistiques calculées en direct à partir des services. Le service de reporting fournira des indicateurs détaillés.</p>
+  @if (report(); as r) {
+    <p class="muted small">Indicateurs du service de reporting, mis à jour à {{ r.generatedAt | date: 'HH:mm' }} (jours au fuseau {{ r.timeZone }}).</p>
+  }
 </div>

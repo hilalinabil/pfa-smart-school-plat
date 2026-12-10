@@ -1,9 +1,8 @@
 # Phase 9: Angular application
 
-Branch `feature/phase-9-frontend`. README §12 phase 9 = "Angular application and reporting": this
-part delivers the **Angular application**. The **Reporting Service** (read models for statistics,
-README §4.6) is not built yet: the admin dashboard computes its counts from the existing services'
-list APIs until then.
+Branch `feature/phase-9-frontend`. README §12 phase 9 = "Angular application and reporting": the
+**Angular application** and the **Reporting Service** (statistics read models, README §4.6), which
+feeds the dashboard.
 
 ## What a user can do
 
@@ -57,6 +56,7 @@ browser ──▶ Nginx (image built from frontend/angular-app/Dockerfile)
 
 | Test | Result (2026-12-10) |
 |---|---|
+| reporting-service `./mvnw -pl services/reporting-service verify` (Testcontainers): workflow figures, duplicate and late events, department scope, access rules, users and documents with events out of order, assistant figures, malformed message | 8/8 |
 | Unit tests `npx ng test --watch=false` (Vitest): token claims, interceptor (bearer, refresh on 401, refresh before expiry, sign-out), guards, error translation, labels, user form rules | 15/15 |
 | Production build `npx ng build` | no warnings |
 | `scripts/e2e-frontend.mjs`, public pages (headless Firefox through Nginx): redirect to sign-in with return URL, fonts from own origin, French errors, forgot password, activation and reset links, security headers | 8/8 |
@@ -65,12 +65,37 @@ browser ──▶ Nginx (image built from frontend/angular-app/Dockerfile)
 Bugs found by the browser test and fixed:
 - a signed-out visitor opening a protected page came back to "Accès refusé" after signing in
   (`canMatch` permission guards run before the shell's sign-in guard);
-- the dashboard's "Non assignées" tile also counted closed and cancelled requests.
+- the dashboard's "Non assignées" tile also counted closed and cancelled requests (now computed
+  by the Reporting Service).
 
 The sign-in calls go through Nginx's rate limit (10/min per address); the browser test waits and
 retries when the page reports it, as a user would.
 
-## Not done yet
+## Reporting Service
 
-- Reporting Service (statistics read models) and dashboards built on it.
+Spring Boot, port 8087, `reporting_db` ([README](../services/reporting-service/README.md),
+[contract](../contracts/openapi/reporting-service.yaml)).
+
+```text
+request.events, user.events, identity.events, document.events,
+document.processing.results, assistant.events ──▶ reporting-service ──▶ reporting_db (read models)
+Angular dashboard ─▶ Nginx ─▶ Gateway ─▶ GET /api/v1/reports/overview
+```
+
+- One row per request, user, document and assistant answer, kept up to date from the events
+  (idempotent on `eventId`; upserts, because events of two topics can arrive in any order; older
+  events never overwrite newer states).
+- Administrators (`report:read:all`) see the whole platform; department managers
+  (`report:read:department`) see the requests, documents and users of their departments, and no
+  assistant figures. The dashboard menu entry now follows these permissions.
+- First start rebuilt the figures from the whole event history: on the development platform they
+  matched the services' own counts exactly (4 requests, 50 users, 18 documents with 1 failed
+  indexing), plus 90 assistant answers given before the service existed.
+- Dashboard: tiles (users, documents, open and unassigned requests, average decision time,
+  assistant questions over 30 days), requests by status and by type, requests submitted per day
+  (30 days), recent audit events. One hue, values written next to the bars, a day's count on hover.
+
+## Not done (Phase 10, not planned)
+
+- Monitoring dashboards per service, contract tests, CD, hardening.
 - Mobile layout of the assistant hides the conversation list (only the current conversation).

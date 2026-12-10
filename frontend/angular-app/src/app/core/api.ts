@@ -30,6 +30,7 @@ import {
   User,
   UserForm,
   Visibility,
+  ReportOverview,
 } from './models';
 
 /** Query parameters without empty values. */
@@ -379,5 +380,14 @@ export class AuditApi {
 
   search(q: AuditQuery): Observable<Page<AuditEntry>> {
     return this.http.get<Page<AuditEntry>>('/api/v1/audit/events', { params: params({ ...q }) });
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class ReportsApi {
+  private readonly http = inject(HttpClient);
+
+  overview(days = 30): Observable<ReportOverview> {
+    return this.http.get<ReportOverview>('/api/v1/reports/overview', { params: { days } });
   }
 }

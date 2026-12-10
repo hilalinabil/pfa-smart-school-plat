@@ -84,6 +84,14 @@ scrape_configs:
         port: 8086
         refresh_interval: 15s
 
+  - job_name: reporting-service
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: ["reporting-service"]
+        type: A
+        port: 8087
+        refresh_interval: 15s
+
   # AI context (Python, prometheus_client)
   - job_name: ai-service
     metrics_path: /metrics

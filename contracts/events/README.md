@@ -60,6 +60,7 @@ processed in order. A Kafka header `eventType` repeats the event type.
 | `document.events.ingestion-worker.dlt` | ingestion-worker (header `dlt-reason`) |
 | `notification.commands.notification-service.dlt`, `identity.events.notification-service.dlt`, `document.events.notification-service.dlt`, `document.processing.results.notification-service.dlt`, `request.events.notification-service.dlt` | notification-service |
 | `identity.events.audit-service.dlt`, `user.events.audit-service.dlt`, `document.events.audit-service.dlt`, `request.events.audit-service.dlt`, `assistant.events.audit-service.dlt` | audit-service |
+| `identity.events.reporting-service.dlt`, `user.events.reporting-service.dlt`, `document.events.reporting-service.dlt`, `document.processing.results.reporting-service.dlt`, `request.events.reporting-service.dlt`, `assistant.events.reporting-service.dlt` | reporting-service |
 
 Spring consumers add the headers `kafka_dlt-original-topic` and `kafka_dlt-exception-message`; the
 worker adds `dlt-reason`. `scripts/dlt.py show` prints the reason.

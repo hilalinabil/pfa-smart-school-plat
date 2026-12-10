@@ -512,6 +512,38 @@ services:
         limits:
           memory: 448m
 
+  # Statistics read models built from every service's events (Phase 9). Consumes only.
+  reporting-service:
+    <<: *spring-service
+    build: ./services/reporting-service
+    image: university-platform/reporting-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy   # JWKS for token verification
+    environment:
+      <<: [*spring-client-env, *kafka-client-env]
+      SERVER_PORT: 8087
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      REPORTING_DB_NAME: ${REPORTING_DB_NAME}
+      REPORTING_DB_USER: ${REPORTING_DB_USER}
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD}
+      REPORTING_TIME_ZONE: ${REPORTING_TIME_ZONE}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_JWKS_URI: ${JWT_JWKS_URI}
+    deploy:
+      resources:
+        limits:
+          memory: 448m
+
   # ---------------------------------------------------------------- AI context (Phase 5)
 
   # Local model runtime (profile "ollama"). Internal only: no host port.

@@ -103,7 +103,7 @@ export const routes: Routes = [
           {
             path: '',
             canMatch: [permissionGuard],
-            data: { anyOf: ['user:read:all', 'request:read:all', 'request:read:department', 'audit:read:all'] },
+            data: { anyOf: ['report:read:all', 'report:read:department', 'audit:read:all'] },
             loadComponent: () => import('./pages/admin/dashboard').then((m) => m.DashboardPage),
             title: 'Tableau de bord',
           },

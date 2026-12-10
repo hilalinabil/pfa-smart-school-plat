@@ -21,6 +21,7 @@ has its own classes matching them. A change here comes first, then the producer 
 
 | notification-service | [openapi/notification-service.yaml](openapi/notification-service.yaml) | none | [`notification.commands`](events/notification.commands.md), [`identity.events`](events/identity.events.md), [`document.events`](events/document.events.md), [`document.processing.results`](events/document.processing.results.md), [`request.events`](events/request.events.md) |
 | audit-service | [openapi/audit-service.yaml](openapi/audit-service.yaml) | none | `identity.events`, `user.events`, `document.events`, `request.events`, `assistant.events` |
+| reporting-service | [openapi/reporting-service.yaml](openapi/reporting-service.yaml) | none | `identity.events`, `user.events`, `document.events`, `document.processing.results`, `request.events`, `assistant.events` |
 | request-service | [openapi/request-service.yaml](openapi/request-service.yaml) | [`request.events`](events/request.events.md) | [`user.events`](events/user.events.md), [`identity.events`](events/identity.events.md) (local user directory) |
 
 Phase 9 adds the Reporting contract.

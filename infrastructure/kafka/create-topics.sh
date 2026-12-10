@@ -37,7 +37,13 @@ for topic in \
   user.events.request-service.dlt \
   identity.events.request-service.dlt \
   request.events.notification-service.dlt \
-  assistant.events.audit-service.dlt
+  assistant.events.audit-service.dlt \
+  identity.events.reporting-service.dlt \
+  user.events.reporting-service.dlt \
+  document.events.reporting-service.dlt \
+  document.processing.results.reporting-service.dlt \
+  request.events.reporting-service.dlt \
+  assistant.events.reporting-service.dlt
 do
   /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
     --topic "$topic" --partitions 1 --replication-factor "$REPLICATION"

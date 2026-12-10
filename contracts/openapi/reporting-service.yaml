@@ -1,0 +1,125 @@
+openapi: 3.1.0
+info:
+  title: Reporting Service
+  version: 1.0.0
+  description: |
+    Dashboard statistics (README §4.6). Built only from the domain events of `identity.events`,
+    `user.events`, `document.events`, `document.processing.results`, `request.events` and
+    `assistant.events` (contracts/events/), never from another service's database. Figures follow
+    the events within seconds; on first start the service reads the topics from the beginning.
+
+    **Scope:** `report:read:all` sees every figure. `report:read:department` sees only the
+    departments of the caller's scoped role assignments (token claim `scopes.department`):
+    requests by handling department, documents and users by department; no assistant figures
+    (answers are not tied to a department). With no department in scope, every figure is 0.
+servers:
+  - url: http://localhost
+    description: Nginx (development)
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/reports/overview:
+    get:
+      operationId: reportOverview
+      summary: Current figures, plus per-day series over the last `days` days (today included)
+      x-permission: report:read:all | report:read:department
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 7, maximum: 365, default: 30 } }
+      responses:
+        '200': { description: The figures, content: { application/json: { schema: { $ref: '#/components/schemas/Overview' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Overview:
+      type: object
+      required: [generatedAt, periodDays, timeZone, scope, requests, documents, users, assistant]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        periodDays: { type: integer }
+        timeZone: { type: string, description: "Calendar of the per-day series (REPORTING_TIME_ZONE), e.g. Africa/Casablanca" }
+        scope:
+          type: object
+          required: [all, departments]
+          properties:
+            all: { type: boolean }
+            departments: { type: array, items: { type: string } }
+        requests: { $ref: '#/components/schemas/RequestStats' }
+        documents: { $ref: '#/components/schemas/DocumentStats' }
+        users: { $ref: '#/components/schemas/UserStats' }
+        assistant:
+          description: null without report:read:all
+          oneOf: [{ $ref: '#/components/schemas/AssistantStats' }, { type: 'null' }]
+    RequestStats:
+      type: object
+      required: [total, open, unassigned, decided, averageDecisionHours, byStatus, byType, byDepartment, submittedPerDay]
+      properties:
+        total: { type: integer }
+        open: { type: integer, description: SUBMITTED + UNDER_REVIEW + NEED_MORE_INFORMATION }
+        unassigned: { type: integer, description: Open requests with no assignee }
+        decided: { type: integer, description: Requests that were approved or rejected }
+        averageDecisionHours: { type: [number, 'null'], description: Submission to first approval or rejection, 2 decimals }
+        byStatus:
+          type: object
+          description: Every status, 0 included (SUBMITTED, UNDER_REVIEW, NEED_MORE_INFORMATION, APPROVED, REJECTED, CLOSED, CANCELLED)
+          additionalProperties: { type: integer }
+        byType:
+          type: array
+          items:
+            type: object
+            required: [code, label, count]
+            properties: { code: { type: string }, label: { type: string }, count: { type: integer } }
+        byDepartment:
+          type: array
+          items:
+            type: object
+            required: [departmentCode, count]
+            properties: { departmentCode: { type: [string, 'null'] }, count: { type: integer } }
+        submittedPerDay: { type: array, items: { $ref: '#/components/schemas/DayCount' } }
+    DocumentStats:
+      type: object
+      required: [total, byIndexingStatus, byCategory]
+      properties:
+        total: { type: integer, description: Documents not deleted }
+        byIndexingStatus:
+          type: object
+          description: PENDING, INDEXED, FAILED (of the current version)
+          additionalProperties: { type: integer }
+        byCategory:
+          type: array
+          items:
+            type: object
+            required: [code, count]
+            properties: { code: { type: string }, count: { type: integer } }
+    UserStats:
+      type: object
+      required: [total, byType, byAccountStatus]
+      properties:
+        total: { type: integer }
+        byType: { type: object, description: STUDENT, TEACHER, STAFF, additionalProperties: { type: integer } }
+        byAccountStatus: { type: object, description: PENDING_ACTIVATION, ACTIVE, DEACTIVATED, additionalProperties: { type: integer } }
+    AssistantStats:
+      type: object
+      required: [questions, noContext, averageLatencyMs, perDay]
+      properties:
+        questions: { type: integer, description: Answers given during the period }
+        noContext: { type: integer, description: "Answers with answerStatus NO_CONTEXT: questions the documents could not answer" }
+        averageLatencyMs: { type: [integer, 'null'] }
+        perDay: { type: array, items: { $ref: '#/components/schemas/DayCount' } }
+    DayCount:
+      type: object
+      required: [date, count]
+      properties:
+        date: { type: string, format: date }
+        count: { type: integer }
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+  responses:
+    Error:
+      description: Uniform error body
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

@@ -344,3 +344,31 @@ export interface AuditEntry {
   recordedAt: string;
   details: Record<string, unknown>;
 }
+
+// ---- Reporting (contracts/openapi/reporting-service.yaml) ----------------------------------
+
+export interface DayCount {
+  date: string;
+  count: number;
+}
+
+export interface ReportOverview {
+  generatedAt: string;
+  periodDays: number;
+  timeZone: string;
+  scope: { all: boolean; departments: string[] };
+  requests: {
+    total: number;
+    open: number;
+    unassigned: number;
+    decided: number;
+    averageDecisionHours: number | null;
+    byStatus: Record<string, number>;
+    byType: { code: string; label: string; count: number }[];
+    byDepartment: { departmentCode: string | null; count: number }[];
+    submittedPerDay: DayCount[];
+  };
+  documents: { total: number; byIndexingStatus: Record<string, number>; byCategory: { code: string; count: number }[] };
+  users: { total: number; byType: Record<string, number>; byAccountStatus: Record<string, number> };
+  assistant: { questions: number; noContext: number; averageLatencyMs: number | null; perDay: DayCount[] } | null;
+}

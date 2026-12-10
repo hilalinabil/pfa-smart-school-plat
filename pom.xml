@@ -25,5 +25,6 @@
         <module>services/notification-service</module>
         <module>services/audit-service</module>
         <module>services/request-service</module>
+        <module>services/reporting-service</module>
     </modules>
 </project>

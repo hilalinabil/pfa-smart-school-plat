@@ -25,7 +25,7 @@ export const ADMIN_NAV: NavItem[] = [
     label: 'Tableau de bord',
     icon: 'dashboard',
     link: '/admin',
-    anyOf: ['user:read:all', 'request:read:all', 'request:read:department', 'audit:read:all'],
+    anyOf: ['report:read:all', 'report:read:department', 'audit:read:all'],
     exact: true,
   },
   { label: 'Utilisateurs', icon: 'group', link: '/admin/users', anyOf: ['user:read:all'] },

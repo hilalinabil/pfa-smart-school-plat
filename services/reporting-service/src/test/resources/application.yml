@@ -1,0 +1,18 @@
+# Test configuration: no Config Server, Eureka or Identity & Access Service. PostgreSQL and Kafka
+# from Testcontainers; tokens signed by a test key (TestTokens).
+spring:
+  application:
+    name: reporting-service
+  cloud:
+    config:
+      enabled: false
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+
+eureka:
+  client:
+    enabled: false
+
+reporting:
+  time-zone: Africa/Casablanca
