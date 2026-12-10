@@ -96,10 +96,11 @@ components:
   schemas:
     Category:
       type: string
-      enum: [ACCOUNT, DOCUMENT_INDEXING]
+      enum: [ACCOUNT, DOCUMENT_INDEXING, REQUEST]
       description: |
         ACCOUNT = account activated, role assigned or revoked by an administrator;
-        DOCUMENT_INDEXING = a document the user uploaded is ready for the assistant, or failed.
+        DOCUMENT_INDEXING = a document the user uploaded is ready for the assistant, or failed;
+        REQUEST = the user's administrative requests (status, replies) or requests assigned to them.
     Notification:
       type: object
       required: [id, category, title, body, createdAt]

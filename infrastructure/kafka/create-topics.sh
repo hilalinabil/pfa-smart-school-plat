@@ -34,6 +34,9 @@ for topic in \
   user.events.audit-service.dlt \
   document.events.audit-service.dlt \
   request.events.audit-service.dlt \
+  user.events.request-service.dlt \
+  identity.events.request-service.dlt \
+  request.events.notification-service.dlt \
   assistant.events.audit-service.dlt
 do
   /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \

@@ -344,6 +344,42 @@ services:
         limits:
           memory: 512m
 
+  # Administrative requests: submission, assignment, status workflow, comments, attachments
+  # (README §4.4, §7.3). Keeps a local user directory from user.events / identity.events.
+  request-service:
+    <<: *spring-service
+    build: ./services/request-service
+    image: university-platform/request-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy   # JWKS for token verification
+    environment:
+      <<: [*spring-client-env, *kafka-client-env]
+      SERVER_PORT: 8083
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      REQUEST_DB_NAME: ${REQUEST_DB_NAME}
+      REQUEST_DB_USER: ${REQUEST_DB_USER}
+      REQUEST_DB_PASSWORD: ${REQUEST_DB_PASSWORD}
+      REQUEST_ATTACHMENTS_STORAGE_PATH: ${REQUEST_ATTACHMENTS_STORAGE_PATH}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_JWKS_URI: ${JWT_JWKS_URI}
+    volumes:
+      # Single writer: one replica while storage is a local volume (README §5 "File storage").
+      - request-attachments-storage:${REQUEST_ATTACHMENTS_STORAGE_PATH}
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
   # Conversations and chat messages; calls the AI Service for every question (README §7.2).
   assistant-service:
     <<: *spring-service

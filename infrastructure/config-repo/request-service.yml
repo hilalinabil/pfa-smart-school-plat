@@ -1,0 +1,36 @@
+# request-service: only what differs from application.yml.
+# Secrets come from the container environment (.env), never from this file.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${REQUEST_DB_NAME}
+    username: ${REQUEST_DB_USER}
+    password: ${REQUEST_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # the schema is owned by Flyway (src/main/resources/db/migration)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWKS_URI}
+          issuer-uri: ${JWT_ISSUER}
+  kafka:
+    consumer:
+      # The user directory is rebuilt from the beginning of user.events / identity.events
+      # (idempotent), so users registered before this service existed are known too.
+      auto-offset-reset: earliest
+  servlet:
+    multipart:
+      max-file-size: 10MB         # one attachment (Nginx allows 25 MB per HTTP request)
+      max-request-size: 24MB
+
+requests:
+  attachments:
+    storage-path: ${REQUEST_ATTACHMENTS_STORAGE_PATH}
+    max-size: 10MB
+    max-per-request: 10
+
+info:
+  description: Request Service - administrative requests, assignment, status workflow, comments, attachments.

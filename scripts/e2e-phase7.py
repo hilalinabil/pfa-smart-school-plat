@@ -162,8 +162,9 @@ def main():
     check(status == 200 and read["readAt"], "the owner marks it read")
     status, prefs = http("PUT", "/api/v1/notifications/preferences", student,
                          {"preferences": [{"category": "DOCUMENT_INDEXING", "enabled": False}]})
-    check(status == 200 and {p["category"]: p["enabled"] for p in prefs["preferences"]}
-          == {"ACCOUNT": True, "DOCUMENT_INDEXING": False}, "preferences can switch a category off")
+    settings = {p["category"]: p["enabled"] for p in prefs["preferences"]} if status == 200 else {}
+    check(settings.get("DOCUMENT_INDEXING") is False and settings.get("ACCOUNT") is True,
+          "preferences can switch a category off", str(settings))
     status, _ = http("GET", "/api/v1/notifications")
     check(status == 401, "anonymous access refused (401)", str(status))
 

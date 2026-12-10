@@ -5,5 +5,7 @@ public enum NotificationCategory {
     /** Your account: activated, role assigned or revoked. */
     ACCOUNT,
     /** A document you uploaded was indexed for the assistant, or could not be. */
-    DOCUMENT_INDEXING
+    DOCUMENT_INDEXING,
+    /** Your administrative requests (status, replies), or requests assigned to you. */
+    REQUEST
 }

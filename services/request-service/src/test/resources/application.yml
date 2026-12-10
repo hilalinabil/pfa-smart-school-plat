@@ -1,0 +1,29 @@
+# Test configuration: no Config Server, Eureka or Identity & Access Service. PostgreSQL and Kafka
+# from Testcontainers; tokens signed by a test key (TestTokens); attachments in a temp folder.
+spring:
+  application:
+    name: request-service
+  cloud:
+    config:
+      enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 52MB
+
+eureka:
+  client:
+    enabled: false
+
+requests:
+  attachments:
+    storage-path: ${java.io.tmpdir}/request-service-tests/attachments
+  outbox:
+    poll-interval: 200ms

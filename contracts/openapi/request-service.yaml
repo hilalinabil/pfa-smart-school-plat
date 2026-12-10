@@ -1,0 +1,429 @@
+openapi: 3.1.0
+info:
+  title: Request Service
+  version: 1.0.0
+  description: |
+    Administrative requests (README §4.4, §7.3): a requester submits a request of a defined type,
+    staff review, assign and process it; every status change is kept in the request's history and
+    published on `request.events` (contracts/events/request.events.md).
+
+    **Who sees what** (permissions from the token's `perms`, departments from `scopes.department`):
+    `request:read:own` = requests one submitted; `request:read:assigned` = requests assigned to
+    oneself; `request:read:department` = requests of one's departments (a token without a
+    department scope sees none this way); `request:read:all` = every request. A request outside the
+    caller's reach is answered **404**, never 403, so its existence is not revealed.
+
+    **Staff on a request** = sees it through assigned, department or all. Only staff with
+    `request:process` change its status (apart from the requester's own moves below), and only staff
+    write or see **internal** comments.
+
+    **Status workflow** (409 for any other move):
+
+    | From | To | Who | Reason |
+    |---|---|---|---|
+    | SUBMITTED | UNDER_REVIEW, REJECTED | staff | required for REJECTED |
+    | UNDER_REVIEW | NEED_MORE_INFORMATION, APPROVED, REJECTED | staff | required for NEED_MORE_INFORMATION, REJECTED |
+    | NEED_MORE_INFORMATION | UNDER_REVIEW | staff or requester | |
+    | NEED_MORE_INFORMATION | REJECTED | staff | required |
+    | APPROVED | CLOSED | staff | |
+    | SUBMITTED, UNDER_REVIEW, NEED_MORE_INFORMATION | CANCELLED | requester | |
+
+    REJECTED, CLOSED and CANCELLED are final: no more moves, comments, files or assignment. A
+    requester's (non-internal) comment on a request in NEED_MORE_INFORMATION moves it back to
+    UNDER_REVIEW by itself.
+
+    **Department of a request:** the type's `handlingDepartment`, or the requester's own department
+    when the type has none. It decides which department staff see it.
+
+    **Attachments:** PDF, DOCX, JPEG, PNG, recognised from the content (a name that disagrees with
+    the content is refused); at most 10 MB per file and `max-per-request` (default 10) per request.
+servers:
+  - url: http://localhost
+    description: Nginx (development)
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/requests/types:
+    get:
+      operationId: listRequestTypes
+      summary: Request types, by sortOrder; active ones only unless includeInactive (platform:configure)
+      x-permission: any signed-in user
+      parameters:
+        - { name: includeInactive, in: query, schema: { type: boolean, default: false },
+            description: "Ignored without platform:configure" }
+      responses:
+        '200':
+          description: The types
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RequestType' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createRequestType
+      summary: Add a request type
+      x-permission: platform:configure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, details]
+              properties:
+                code: { $ref: '#/components/schemas/Code' }
+                details: { $ref: '#/components/schemas/RequestTypeForm' }
+      responses:
+        '201':
+          description: Created; Location = /api/v1/requests/types/{code}
+          content: { application/json: { schema: { $ref: '#/components/schemas/RequestType' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { description: A type with this code exists, $ref: '#/components/responses/Error' }
+
+  /api/v1/requests/types/{code}:
+    put:
+      operationId: updateRequestType
+      summary: Replace a type's details (deactivate with active=false; types are never deleted)
+      x-permission: platform:configure
+      parameters:
+        - { name: code, in: path, required: true, schema: { $ref: '#/components/schemas/Code' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RequestTypeForm' } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/RequestType' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/requests:
+    post:
+      operationId: submitRequest
+      summary: Submit a request (README §7.3 steps 1-2); publishes RequestSubmitted
+      x-permission: request:create
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [typeCode, subject, description]
+              properties:
+                typeCode: { $ref: '#/components/schemas/Code' }
+                subject: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, minLength: 1, maxLength: 5000 }
+                files:
+                  type: array
+                  description: Repeated "files" parts; required (≥ 1) when the type has requiresAttachment
+                  items: { type: string, format: binary }
+      responses:
+        '201':
+          description: Submitted; Location = /api/v1/requests/{id}
+          content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } }
+        '400': { description: "Validation, unknown or inactive type, missing required file, empty file, name and content disagree", $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '413': { description: A file is over the size limit, $ref: '#/components/responses/Error' }
+        '415': { description: "File content is not PDF, DOCX, JPEG or PNG", $ref: '#/components/responses/Error' }
+    get:
+      operationId: listRequests
+      summary: Requests the caller may read, most recently updated first; filters combine with AND
+      x-permission: request:read:own | request:read:assigned | request:read:department | request:read:all
+      parameters:
+        - { name: view, in: query, schema: { type: string, enum: [ALL, MINE, ASSIGNED_TO_ME], default: ALL },
+            description: "MINE = submitted by the caller; ASSIGNED_TO_ME = assigned to the caller" }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/RequestStatus' } }
+        - { name: typeCode, in: query, schema: { type: string } }
+        - { name: departmentCode, in: query, schema: { type: string } }
+        - { name: unassigned, in: query, schema: { type: boolean }, description: "true = no assignee only" }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      content: { type: array, items: { $ref: '#/components/schemas/RequestSummary' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/requests/{id}:
+    get:
+      operationId: getRequest
+      summary: One request with history, comments (internal ones for staff only), attachments and allowed actions
+      x-permission: request:read:own | request:read:assigned | request:read:department | request:read:all
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200': { description: The request, content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/requests/{id}/transitions:
+    post:
+      operationId: changeRequestStatus
+      summary: Move the request to another status (see the workflow table); publishes RequestStatusChanged
+      x-permission: "request:process (staff moves) or request:read:own (the requester's moves)"
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/RequestStatus' }
+                reason: { type: string, maxLength: 2000, description: "Required for REJECTED and NEED_MORE_INFORMATION; shown to the requester" }
+      responses:
+        '200': { description: Updated request, content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } } }
+        '400': { description: Reason missing, $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { description: The caller may not move this request, $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Not a valid move from the current status, $ref: '#/components/responses/Error' }
+
+  /api/v1/requests/{id}/assignee:
+    put:
+      operationId: assignRequest
+      summary: Assign (or with null, unassign) the request; publishes RequestAssigned
+      description: |
+        Allowed on requests of the caller's departments, or any request with `request:read:all`.
+        The assignee must be an active staff member or teacher known to the service. Not allowed on
+        final requests (409). Assigning the current assignee again changes nothing.
+      x-permission: request:assign
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assigneeId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200': { description: Updated request, content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } } }
+        '400': { description: Unknown user, student or inactive account, $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/requests/staff:
+    get:
+      operationId: listAssignableStaff
+      summary: Active staff and teachers one may assign requests to
+      description: |
+        With departmentCode: that department. Without: the caller's departments, or everyone with
+        `request:read:all`. Built from the service's local directory (user.events, identity.events).
+      x-permission: request:assign
+      parameters:
+        - { name: departmentCode, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: The staff
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StaffMember' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/requests/{id}/comments:
+    post:
+      operationId: commentRequest
+      summary: Add a comment; publishes RequestCommentAdded (without the text)
+      x-permission: request:comment (and read access to the request)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 5000 }
+                internal: { type: boolean, default: false, description: Staff only; never shown to the requester }
+      responses:
+        '201': { description: Updated request, content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Final request, $ref: '#/components/responses/Error' }
+
+  /api/v1/requests/{id}/attachments:
+    post:
+      operationId: addRequestAttachment
+      summary: Add one file (the requester, or staff who may process it); publishes RequestAttachmentAdded
+      x-permission: request:read:own (requester) | request:process
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Updated request, content: { application/json: { schema: { $ref: '#/components/schemas/RequestDetail' } } } }
+        '400': { description: Empty file, or name and content disagree, $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Final request, or maximum number of files reached, $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+
+  /api/v1/requests/{id}/attachments/{attachmentId}/content:
+    get:
+      operationId: downloadRequestAttachment
+      summary: The original file (Content-Disposition attachment, X-Content-Type-Options nosniff)
+      x-permission: read access to the request
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: attachmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Code:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]{0,49}$'
+    RequestStatus:
+      type: string
+      enum: [SUBMITTED, UNDER_REVIEW, NEED_MORE_INFORMATION, APPROVED, REJECTED, CLOSED, CANCELLED]
+    RequestTypeForm:
+      type: object
+      required: [label, active]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        handlingDepartment: { oneOf: [ { $ref: '#/components/schemas/Code' }, { type: 'null' } ],
+                              description: "Department that processes it; null = the requester's department" }
+        requiresAttachment: { type: boolean, default: false }
+        active: { type: boolean }
+        sortOrder: { type: integer, minimum: 0, maximum: 10000, default: 0 }
+    RequestType:
+      type: object
+      required: [code, label, requiresAttachment, active, sortOrder]
+      properties:
+        code: { $ref: '#/components/schemas/Code' }
+        label: { type: string }
+        description: { type: [string, 'null'] }
+        handlingDepartment: { type: [string, 'null'] }
+        requiresAttachment: { type: boolean }
+        active: { type: boolean }
+        sortOrder: { type: integer }
+    PersonRef:
+      type: [object, 'null']
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: [string, 'null'], description: Null while the person is not yet in the local directory }
+    RequestSummary:
+      type: object
+      required: [id, reference, type, subject, status, requester, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: DEM-2026-000042, description: "Shown to people: DEM-<year>-<6 digits>" }
+        type:
+          type: object
+          properties:
+            code: { type: string }
+            label: { type: string }
+        subject: { type: string }
+        status: { $ref: '#/components/schemas/RequestStatus' }
+        requester: { $ref: '#/components/schemas/PersonRef' }
+        assignee: { $ref: '#/components/schemas/PersonRef' }
+        departmentCode: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time, description: When it reached a final status }
+    HistoryEntry:
+      type: object
+      properties:
+        fromStatus: { oneOf: [ { $ref: '#/components/schemas/RequestStatus' }, { type: 'null' } ], description: Null for the submission }
+        toStatus: { $ref: '#/components/schemas/RequestStatus' }
+        changedBy: { $ref: '#/components/schemas/PersonRef' }
+        reason: { type: [string, 'null'] }
+        changedAt: { type: string, format: date-time }
+    Comment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        author: { $ref: '#/components/schemas/PersonRef' }
+        body: { type: string }
+        internal: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    Attachment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer }
+        sha256: { type: string }
+        uploadedBy: { $ref: '#/components/schemas/PersonRef' }
+        uploadedAt: { type: string, format: date-time }
+    Actions:
+      type: object
+      description: What the caller may do now, so a client shows only the right buttons
+      properties:
+        transitions: { type: array, items: { $ref: '#/components/schemas/RequestStatus' } }
+        comment: { type: boolean }
+        commentInternal: { type: boolean }
+        assign: { type: boolean }
+        addAttachment: { type: boolean }
+    RequestDetail:
+      type: object
+      required: [summary, description, history, comments, attachments, actions]
+      properties:
+        summary: { $ref: '#/components/schemas/RequestSummary' }
+        description: { type: string }
+        history: { type: array, items: { $ref: '#/components/schemas/HistoryEntry' }, description: Oldest first }
+        comments: { type: array, items: { $ref: '#/components/schemas/Comment' }, description: "Oldest first; internal ones for staff only" }
+        attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+        actions: { $ref: '#/components/schemas/Actions' }
+    StaffMember:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        userType: { type: string, enum: [TEACHER, STAFF] }
+        departmentCode: { type: [string, 'null'] }
+    Page:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+  responses:
+    Error:
+      description: Uniform error body
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

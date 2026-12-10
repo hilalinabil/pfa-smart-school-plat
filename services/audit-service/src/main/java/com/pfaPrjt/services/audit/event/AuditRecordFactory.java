@@ -21,7 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class AuditRecordFactory {
 
     /** Payload fields that name the user who acted, in order of preference. */
-    static final List<String> ACTOR_FIELDS = List.of("registeredBy", "updatedBy", "assignedBy", "revokedBy",
+    static final List<String> ACTOR_FIELDS = List.of("registeredBy", "updatedBy", "assignedBy", "revokedBy", "addedBy",
             "createdBy", "changedBy", "deactivatedBy", "reactivatedBy", "uploadedBy", "deletedBy", "requestedBy",
             "submittedBy", "processedBy", "actorId");
 

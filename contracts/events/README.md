@@ -47,7 +47,7 @@ processed in order. A Kafka header `eventType` repeats the event type.
 | `document.events` | document-service | documentId | [document.events.md](document.events.md) |
 | `document.processing.results` | ingestion-worker (Phase 5) | documentId | [document.processing.results.md](document.processing.results.md) |
 | `assistant.events` | assistant-service (Phase 6) | conversationId | [assistant.events.md](assistant.events.md) |
-| `request.events` | later phases | | |
+| `request.events` | request-service (Phase 8) | requestId | [request.events.md](request.events.md) |
 
 ## Dead-letter topics (created by `infrastructure/kafka/create-topics.sh`)
 
@@ -55,9 +55,10 @@ processed in order. A Kafka header `eventType` repeats the event type.
 |---|---|
 | `user.events.identity-service.dlt` | identity-service |
 | `identity.events.user-service.dlt` | user-service |
+| `user.events.request-service.dlt`, `identity.events.request-service.dlt` | request-service |
 | `document.processing.results.document-service.dlt` | document-service |
 | `document.events.ingestion-worker.dlt` | ingestion-worker (header `dlt-reason`) |
-| `notification.commands.notification-service.dlt`, `identity.events.notification-service.dlt`, `document.events.notification-service.dlt`, `document.processing.results.notification-service.dlt` | notification-service |
+| `notification.commands.notification-service.dlt`, `identity.events.notification-service.dlt`, `document.events.notification-service.dlt`, `document.processing.results.notification-service.dlt`, `request.events.notification-service.dlt` | notification-service |
 | `identity.events.audit-service.dlt`, `user.events.audit-service.dlt`, `document.events.audit-service.dlt`, `request.events.audit-service.dlt`, `assistant.events.audit-service.dlt` | audit-service |
 
 Spring consumers add the headers `kafka_dlt-original-topic` and `kafka_dlt-exception-message`; the

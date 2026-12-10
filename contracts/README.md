@@ -19,7 +19,11 @@ has its own classes matching them. A change here comes first, then the producer 
 | ai-service: AI Service | [openapi/ai-service.yaml](openapi/ai-service.yaml) (internal: retrieve, answers) | none | none |
 | assistant-service | [openapi/assistant-service.yaml](openapi/assistant-service.yaml) (calls ai-service answers) | [`assistant.events`](events/assistant.events.md) | none |
 
-Later phases add `request.events` and the Request, Notification, Audit and Reporting contracts.
+| notification-service | [openapi/notification-service.yaml](openapi/notification-service.yaml) | none | [`notification.commands`](events/notification.commands.md), [`identity.events`](events/identity.events.md), [`document.events`](events/document.events.md), [`document.processing.results`](events/document.processing.results.md), [`request.events`](events/request.events.md) |
+| audit-service | [openapi/audit-service.yaml](openapi/audit-service.yaml) | none | `identity.events`, `user.events`, `document.events`, `request.events`, `assistant.events` |
+| request-service | [openapi/request-service.yaml](openapi/request-service.yaml) | [`request.events`](events/request.events.md) | [`user.events`](events/user.events.md), [`identity.events`](events/identity.events.md) (local user directory) |
+
+Phase 9 adds the Reporting contract.
 
 ## Shared rules (summary)
 

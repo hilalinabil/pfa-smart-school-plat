@@ -11,6 +11,7 @@ on an operation is the permission the caller's access token must carry in `perms
 | [assistant-service.yaml](assistant-service.yaml) | Assistant | Public, `/api/v1/assistant/**` | Angular | Phase 6 |
 | [notification-service.yaml](notification-service.yaml) | Notification | Public, `/api/v1/notifications/**` | Angular | Phase 7 |
 | [audit-service.yaml](audit-service.yaml) | Audit | Public, `/api/v1/audit/**` | Angular (admin) | Phase 7 |
+| [request-service.yaml](request-service.yaml) | Request | Public, `/api/v1/requests/**` | Angular | Phase 8 |
 | [ai-service.yaml](ai-service.yaml) | AI Service (Python) | **Internal only**, `/internal/v1/**` (retrieve: Phase 5, answers: Phase 6) | Assistant Service | Phase 5 |
 | [common.yaml](common.yaml) | Shared schemas | | | |
 
