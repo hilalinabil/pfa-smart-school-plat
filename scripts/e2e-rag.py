@@ -8,11 +8,12 @@ document, metrics, dead letters and logs. Standard library only.
 No credentials in this file: the administrator's password comes from E2E_ADMIN_PASSWORD (or a
 prompt); test users get random passwords generated at run time. From the repository root:
     docker compose up -d --build
-    scripts/e2e-rag.py                 # E2E_ADMIN_EMAIL defaults to admin@univ.local
+    scripts/e2e-rag.py                 # E2E_ADMIN_EMAIL defaults to BOOTSTRAP_ADMIN_EMAIL in .env
 Test users are named e2e5.<name>.<time>@univ.local; reset everything with docker compose down -v.
 """
 import json
 import os
+import pathlib
 import re
 import secrets
 import subprocess
@@ -22,8 +23,20 @@ import urllib.error
 import urllib.request
 import uuid
 
+
+def env_file_value(name):
+    """A value of the repository's .env (the same file Docker Compose reads), or None."""
+    path = pathlib.Path(__file__).resolve().parent.parent / ".env"
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            if line.startswith(name + "="):
+                return line.split("=", 1)[1].strip() or None
+    return None
+
 API = os.environ.get("API_URL", "http://localhost")
-ADMIN_EMAIL = os.environ.get("E2E_ADMIN_EMAIL", "admin@univ.local")
+ADMIN_EMAIL = os.environ.get("E2E_ADMIN_EMAIL") or env_file_value("BOOTSTRAP_ADMIN_EMAIL")
+if not ADMIN_EMAIL:
+    sys.exit("Set E2E_ADMIN_EMAIL (or BOOTSTRAP_ADMIN_EMAIL in .env) to an administrator's email.")
 ADMIN_PASSWORD = os.environ.get("E2E_ADMIN_PASSWORD") or __import__("getpass").getpass(f"Password for {ADMIN_EMAIL}: ")
 RUN = time.strftime("%H%M%S")
 results: list[tuple[bool, str]] = []
@@ -121,6 +134,15 @@ def create_user(admin, kind, first, extra, roles):
     return login(email, password)
 
 
+def worker_indexed_count():
+    """ingestion_documents_total{result="indexed"} of the running worker (0 after a restart: counters live in memory)."""
+    metrics = subprocess.run(["docker", "compose", "exec", "-T", "ingestion-worker", "python", "-c",
+                              "import urllib.request;print(urllib.request.urlopen('http://localhost:8001/metrics').read().decode())"],
+                             capture_output=True, text=True).stdout
+    m = re.search(r'ingestion_documents_total\{result="indexed"\} ([0-9.]+)', metrics)
+    return float(m.group(1)) if m else 0.0
+
+
 def titles(chunks):
     return {c["title"] for c in chunks}
 
@@ -210,6 +232,7 @@ def main():
     check(back, "made PUBLIC again -> the student gets it again")
 
     # ------------------------------------------------------------ 5. upload, then delete
+    indexed_before = worker_indexed_count()
     boundary = uuid.uuid4().hex
     text = ("Note de service E2E. Le parking du campus nord sera fermé pour travaux du 3 au 7 mai. "
             "Les étudiants doivent utiliser le parking du campus sud pendant cette période. ") * 3
@@ -243,11 +266,9 @@ def main():
     health = {t["labels"]["job"]: t["health"] for t in targets if t["labels"]["job"] in ("ai-service", "ingestion-worker")}
     check(health == {"ai-service": "up", "ingestion-worker": "up"}, "Prometheus scrapes ai-service and ingestion-worker",
           str(health))
-    metrics = subprocess.run(["docker", "compose", "exec", "-T", "ingestion-worker", "python", "-c",
-                              "import urllib.request;print(urllib.request.urlopen('http://localhost:8001/metrics').read().decode())"],
-                             capture_output=True, text=True).stdout
-    m = re.search(r'ingestion_documents_total\{result="indexed"\} (\d+)', metrics)
-    check(m and float(m.group(1)) >= 17, "worker metrics count the indexed documents", m and m.group(0))
+    indexed_after = worker_indexed_count()
+    check(indexed_after >= indexed_before + 1, "worker metrics count the new indexed upload",
+          f"before {indexed_before}, after {indexed_after}")
     dlt = subprocess.run(["docker", "compose", "exec", "-T", "kafka", "/opt/kafka/bin/kafka-get-offsets.sh",
                           "--bootstrap-server", "localhost:9092", "--topic", "document.events.ingestion-worker.dlt"],
                          capture_output=True, text=True).stdout

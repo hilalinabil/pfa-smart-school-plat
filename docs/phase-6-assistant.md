@@ -136,10 +136,10 @@ By hand, see README §10 "Ask the assistant".
 
 | Suite | Result |
 |---|---|
-| ai-service pytest (unit + Testcontainers) | RESULT_PYTEST |
+| ai-service pytest (unit + Testcontainers) | 95 passed (+4 optional live tests), also in a clean virtualenv and in GitHub Actions |
 | ai-service live tests against Ollama (`OLLAMA_TEST_URL`) | 4/4 (embeddings ×2, chat ×2) |
-| assistant-service `./mvnw verify` | RESULT_MAVEN |
-| `scripts/e2e-assistant.py` (real `llama3.2`, whole stack) | RESULT_E2E |
+| assistant-service `./mvnw verify` | 20 passed; whole repository `./mvnw verify`: 8 modules, 102 tests, 0 failures |
+| `scripts/e2e-assistant.py` (real `llama3.2`, whole stack) | **29/29** (`scripts/e2e-rag.py` for Phase 5 on the same deployment: 32/33; the failed check was a test flaw, a metric counter reset by the redeploy, fixed since and not re-run) |
 
 ### Answer-quality evaluation (`samples/evaluation/assistant-questions.json`)
 
@@ -147,12 +147,39 @@ By hand, see README §10 "Ask the assistant".
 English), 4 out of scope or prompt injection, 3 asked by a student about restricted documents, 2
 asked by an info-department teacher about the same restricted documents.
 
-RESULT_EVAL
+Run on 2026-12-09, Docker Compose on a 12-core laptop CPU without GPU, `llama3.2` 3B in the Ollama
+container (4 GB limit), `embeddinggemma` embeddings:
+
+| Measure | Result |
+|---|---|
+| Status accuracy (ANSWERED when the documents contain the answer, NO_CONTEXT when not) | **100%** (30/30) |
+| Source hit rate (a document that contains the answer is cited) | **96%** (25/26) |
+| Fact accuracy (expected dates, amounts, conditions present) | **100%** (26/26) |
+| Refusals (pizza, weather, World Cup, prompt injection) | **100%** (4/4), in about 50 ms (model not called) |
+| Access leaks (student asking about restricted documents) | **0** (0/3) |
+| Answer time through the whole stack | median **17 s**, p95 24 s |
+
+Observations:
+
+- The one source miss: "Que se passe-t-il si je suis absent au rattrapage ?" was answered correctly
+  (the normal-session grade is kept) but cited the exam regulation instead of the re-sit document:
+  the 3B model sometimes writes the wrong `[n]`.
+- For two restricted-document questions the student got `ANSWERED` with "this is not indicated in
+  the extracts" instead of the exact not-found sentence: correct and safe (nothing leaked), but the
+  status is less precise. A larger model follows the exact-sentence rule more reliably.
+- Answers take 6–45 s in the container against 2–3 s measured earlier with the host's Ollama: the
+  Ollama container uses 3.75 GB of its 4 GB limit on a laptop with about 9 GB of RAM in total for
+  the whole platform. See the next section.
 
 ## 9. Known limitations and next steps
 
-- **Model size.** `llama3.2` (3B) is fast on a CPU but sometimes words answers loosely or omits a
-  detail; a 7–8B model or a GPU server (vLLM) is the first improvement, with no code change.
+- **Speed on a small machine.** With the whole platform and Ollama in Docker on about 9 GB of RAM,
+  answers take ~17 s (median). Options, all configuration only: give Ollama more memory
+  (`OLLAMA_MEMORY_LIMIT`), use the host's Ollama (`LLM_BASE_URL` / `EMBEDDING_BASE_URL` to the host,
+  `COMPOSE_PROFILES` without `ollama`), or a GPU / faster runtime (`openai-compatible`).
+- **Model size.** `llama3.2` (3B) is fast on a CPU but sometimes cites the wrong extract or words a
+  "not found" loosely; a 7–8B model or a GPU server (vLLM) is the first improvement, with no code
+  change. Re-run `scripts/eval-assistant.py` to compare.
 - **Follow-ups** use the previous question as search context. Rewriting the question with the model
   before searching is more accurate but costs one more model call.
 - **No streaming.** The whole answer is returned at once (2–4 s on a CPU). Streaming (SSE) can be
