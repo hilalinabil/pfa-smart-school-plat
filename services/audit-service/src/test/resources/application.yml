@@ -1,0 +1,19 @@
+# Test configuration: no Config Server, Eureka or Identity & Access Service. PostgreSQL and Kafka
+# from Testcontainers; tokens signed by a test key (TestTokens).
+spring:
+  application:
+    name: audit-service
+  cloud:
+    config:
+      enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+
+eureka:
+  client:
+    enabled: false

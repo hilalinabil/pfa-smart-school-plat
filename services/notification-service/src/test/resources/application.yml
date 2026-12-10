@@ -1,0 +1,27 @@
+# Test configuration: no Config Server, Eureka or Identity & Access Service. PostgreSQL and Kafka
+# from Testcontainers; tokens signed by a test key (TestTokens); SMTP: an in-process GreenMail-like
+# server is not needed, the tests use a recording JavaMailSender (MailCapture).
+spring:
+  application:
+    name: notification-service
+  cloud:
+    config:
+      enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+
+eureka:
+  client:
+    enabled: false
+
+notifications:
+  mail:
+    from: "Université Exemple <no-reply@univ.test>"
+    time-zone: "+01:00"            # fixed offset: the test must not depend on tzdata rules
+  kafka:
+    retry-initial-interval: 200ms

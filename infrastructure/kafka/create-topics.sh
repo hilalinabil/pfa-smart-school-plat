@@ -25,7 +25,16 @@ for topic in \
   user.events.identity-service.dlt \
   identity.events.user-service.dlt \
   document.processing.results.document-service.dlt \
-  document.events.ingestion-worker.dlt
+  document.events.ingestion-worker.dlt \
+  notification.commands.notification-service.dlt \
+  identity.events.notification-service.dlt \
+  document.events.notification-service.dlt \
+  document.processing.results.notification-service.dlt \
+  identity.events.audit-service.dlt \
+  user.events.audit-service.dlt \
+  document.events.audit-service.dlt \
+  request.events.audit-service.dlt \
+  assistant.events.audit-service.dlt
 do
   /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
     --topic "$topic" --partitions 1 --replication-factor "$REPLICATION"

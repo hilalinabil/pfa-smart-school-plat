@@ -19,6 +19,7 @@ public final class IdentityEvents {
     public static final String ROLE_CREATED = "RoleCreated";
     public static final String ROLE_PERMISSIONS_CHANGED = "RolePermissionsChanged";
     public static final String ROLE_DELETED = "RoleDeleted";
+    public static final String PASSWORD_CHANGED = "PasswordChanged";
     public static final String NOTIFICATION_REQUESTED = "NotificationRequested";
 
     private IdentityEvents() {
@@ -33,14 +34,19 @@ public final class IdentityEvents {
     public record AccountActivated(UUID userId, Instant activatedAt) {
     }
 
+    /** @param method {@code CHANGE} (signed in, knew the current password) or {@code RESET} (emailed link) */
+    public record PasswordChanged(UUID userId, String method, Instant changedAt) {
+    }
+
     public record AccountDeactivated(UUID userId, UUID deactivatedBy, Instant deactivatedAt) {
     }
 
     public record AccountReactivated(UUID userId, String status, UUID reactivatedBy) {
     }
 
+    /** @param initial true for the roles requested in UserRegistered (given at account creation) */
     public record RoleAssigned(UUID userId, UUID assignmentId, UUID roleId, String roleName, Scope scope,
-            UUID assignedBy) {
+            UUID assignedBy, boolean initial) {
     }
 
     public record RoleRevoked(UUID userId, UUID assignmentId, UUID roleId, String roleName, Scope scope,

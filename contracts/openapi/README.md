@@ -9,6 +9,8 @@ on an operation is the permission the caller's access token must carry in `perms
 | [user-service.yaml](user-service.yaml) | User Profile | Public, `/api/v1/users/**` | Angular | Phase 3 |
 | [document-service.yaml](document-service.yaml) | Document | Public, `/api/v1/documents/**` | Angular, seed script | Phase 4 |
 | [assistant-service.yaml](assistant-service.yaml) | Assistant | Public, `/api/v1/assistant/**` | Angular | Phase 6 |
+| [notification-service.yaml](notification-service.yaml) | Notification | Public, `/api/v1/notifications/**` | Angular | Phase 7 |
+| [audit-service.yaml](audit-service.yaml) | Audit | Public, `/api/v1/audit/**` | Angular (admin) | Phase 7 |
 | [ai-service.yaml](ai-service.yaml) | AI Service (Python) | **Internal only**, `/internal/v1/**` (retrieve: Phase 5, answers: Phase 6) | Assistant Service | Phase 5 |
 | [common.yaml](common.yaml) | Shared schemas | | | |
 

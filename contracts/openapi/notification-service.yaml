@@ -1,0 +1,138 @@
+openapi: 3.1.0
+info:
+  title: Notification Service
+  version: 1.0.0
+  description: |
+    The signed-in user's in-app notifications and their preferences (README §4.5). Notifications are
+    created from domain events (contracts/events/): account activated, role assigned or revoked by an
+    administrator, a document the user uploaded indexed or failed. Emails (activation, password
+    reset) are sent from `notification.commands` and have no API.
+
+    **Ownership:** every operation works on the caller's own notifications (token `sub`); another
+    user's notification answers 404. No permission is needed beyond being signed in.
+
+    **Preferences:** each category can be switched off; without a stored preference it is on.
+    Account emails cannot be switched off.
+
+    **Retention:** notifications older than 180 days are deleted.
+servers:
+  - url: http://localhost
+    description: Nginx (development)
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: The caller's notifications, newest first
+      parameters:
+        - { name: unreadOnly, in: query, schema: { type: boolean, default: false } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      content: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/v1/notifications/unread-count:
+    get:
+      operationId: unreadCount
+      summary: Number of unread notifications (for the bell badge)
+      responses:
+        '200': { description: Count, content: { application/json: { schema: { type: object, properties: { unread: { type: integer } } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/v1/notifications/{id}/read:
+    post:
+      operationId: markRead
+      summary: Mark one notification as read (idempotent)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200': { description: The notification, content: { application/json: { schema: { $ref: '#/components/schemas/Notification' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/notifications/read-all:
+    post:
+      operationId: markAllRead
+      summary: Mark every unread notification of the caller as read
+      responses:
+        '200': { description: How many changed, content: { application/json: { schema: { type: object, properties: { updated: { type: integer } } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/v1/notifications/preferences:
+    get:
+      operationId: getPreferences
+      summary: Every category with its current setting
+      responses:
+        '200': { description: Preferences, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: updatePreferences
+      summary: Change some categories; the others keep their setting
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } }
+      responses:
+        '200': { description: All preferences after the change, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Category:
+      type: string
+      enum: [ACCOUNT, DOCUMENT_INDEXING]
+      description: |
+        ACCOUNT = account activated, role assigned or revoked by an administrator;
+        DOCUMENT_INDEXING = a document the user uploaded is ready for the assistant, or failed.
+    Notification:
+      type: object
+      required: [id, category, title, body, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        category: { $ref: '#/components/schemas/Category' }
+        title: { type: string, description: French, for display }
+        body: { type: string, description: French, for display }
+        link: { type: [string, 'null'], description: "Path in the web application, e.g. /documents/{id}" }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: [string, 'null'], format: date-time }
+    Preferences:
+      type: object
+      required: [preferences]
+      properties:
+        preferences:
+          type: array
+          items:
+            type: object
+            required: [category, enabled]
+            properties:
+              category: { $ref: '#/components/schemas/Category' }
+              enabled: { type: boolean }
+    Page:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+  responses:
+    Error:
+      description: Uniform error body
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

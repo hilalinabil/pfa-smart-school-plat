@@ -14,17 +14,20 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.pfaPrjt.services.identity.dto.AuthDtos.ActivateRequest;
 import com.pfaPrjt.services.identity.dto.AuthDtos.ChangePasswordRequest;
+import com.pfaPrjt.services.identity.dto.AuthDtos.PasswordResetConfirm;
+import com.pfaPrjt.services.identity.dto.AuthDtos.PasswordResetRequest;
 import com.pfaPrjt.services.identity.dto.AuthDtos.LoginRequest;
 import com.pfaPrjt.services.identity.dto.AuthDtos.MeResponse;
 import com.pfaPrjt.services.identity.dto.AuthDtos.RefreshTokenRequest;
 import com.pfaPrjt.services.identity.dto.AuthDtos.TokenResponse;
 import com.pfaPrjt.services.identity.service.ActivationService;
+import com.pfaPrjt.services.identity.service.PasswordResetService;
 import com.pfaPrjt.services.identity.service.AuthService;
 
 import jakarta.validation.Valid;
 
 /**
- * Sign-in API. Public: login, refresh, logout, activate. Authenticated: me, password.
+ * Sign-in API. Public: login, refresh, logout, activate, password reset. Authenticated: me, password.
  * No self-registration: accounts are created from UserRegistered (README §7.4).
  */
 @RestController
@@ -33,10 +36,13 @@ public class AuthController {
 
     private final AuthService authService;
     private final ActivationService activationService;
+    private final PasswordResetService passwordResetService;
 
-    public AuthController(AuthService authService, ActivationService activationService) {
+    public AuthController(AuthService authService, ActivationService activationService,
+            PasswordResetService passwordResetService) {
         this.authService = authService;
         this.activationService = activationService;
+        this.passwordResetService = passwordResetService;
     }
 
     @PostMapping("/login")
@@ -59,6 +65,19 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void activate(@Valid @RequestBody ActivateRequest request) {
         activationService.activate(request.token(), request.password());
+    }
+
+    /** Always 202, whether or not the email has an account (no account enumeration). */
+    @PostMapping("/password-reset/request")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
+        passwordResetService.request(request.email());
+    }
+
+    @PostMapping("/password-reset/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmPasswordReset(@Valid @RequestBody PasswordResetConfirm request) {
+        passwordResetService.confirm(request.token(), request.newPassword());
     }
 
     @GetMapping("/me")

@@ -61,10 +61,11 @@ public class ActivationService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void issueLink(Account account) {
         Instant now = clock.instant();
-        activationTokens.invalidateAllOfAccount(account.getId(), now);
+        activationTokens.invalidateAllOfAccount(account.getId(), ActivationToken.Purpose.ACTIVATION, now);
         String token = SecureTokens.newToken();
         Instant expiresAt = now.plus(settings.tokenTtl());
-        activationTokens.save(new ActivationToken(account.getId(), SecureTokens.hash(token), now, expiresAt));
+        activationTokens.save(new ActivationToken(account.getId(), ActivationToken.Purpose.ACTIVATION,
+                SecureTokens.hash(token), now, expiresAt));
 
         String link = UriComponentsBuilder.fromUriString(settings.linkBaseUrl())
                 .queryParam("token", token)
@@ -83,7 +84,8 @@ public class ActivationService {
     @Transactional
     public void activate(String rawToken, String password) {
         Instant now = clock.instant();
-        ActivationToken token = activationTokens.findByTokenHashForUpdate(SecureTokens.hash(rawToken))
+        ActivationToken token = activationTokens.findByTokenHashForUpdate(SecureTokens.hash(rawToken),
+                        ActivationToken.Purpose.ACTIVATION)
                 .filter(t -> t.isUsable(now))
                 .orElseThrow(() -> ApiException.badRequest("This activation link is invalid or has expired."));
         Account account = accounts.findById(token.getAccountId())

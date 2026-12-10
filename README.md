@@ -1055,8 +1055,10 @@ changes.
 
 There is no self-registration (README §7.4). At startup, user-service
 registers the first administrator from `BOOTSTRAP_ADMIN_EMAIL` through the
-normal flow; in the `dev` profile identity-service writes the activation
-link to its log, because the Notification Service does not exist yet:
+normal flow, and the Notification Service emails the activation link. In
+development every email is caught by Mailpit: open
+<http://127.0.0.1:8025> and click the link in the email. The `dev`
+profile also writes the link to the identity-service log:
 
 ``` bash
 docker compose logs identity-service | grep "activation link"
@@ -1121,6 +1123,41 @@ create test users and ask for the administrator's password):
 ``` bash
 scripts/e2e-assistant.py
 scripts/eval-assistant.py --report /tmp/assistant-eval.json
+```
+
+**Notifications, forgotten passwords and audit** (Phase 7). Every email
+(activation, password reset) appears in Mailpit, <http://127.0.0.1:8025>.
+
+``` bash
+# "Forgot password": always 202; the email (if the account exists) holds a one-time link, valid 30 min
+curl -X POST localhost/api/v1/auth/password-reset/request -H 'Content-Type: application/json' \
+     -d '{"email":"admin@univ.local"}'
+curl -X POST localhost/api/v1/auth/password-reset/confirm -H 'Content-Type: application/json' \
+     -d '{"token":"<token from the email>","newPassword":"<at least 10 characters>"}'
+
+# In-app notifications of the signed-in user (welcome, roles, document indexed or failed)
+curl -s localhost/api/v1/notifications -H "Authorization: Bearer $TOKEN" | jq '.content[] | {title, body, readAt}'
+
+# Audit log (administrator: audit:read:all): who did what to a user
+curl -s "localhost/api/v1/audit/events?subjectId=<userId>" -H "Authorization: Bearer $TOKEN" \
+  | jq '.content[] | {occurredAt, eventType, actorId}'
+```
+
+Messages a consumer could not process are parked on dead-letter topics;
+list, inspect and replay them once the cause is fixed (replay is safe:
+every consumer ignores events it already processed):
+
+``` bash
+scripts/dlt.py                                                        # pending per topic
+scripts/dlt.py show notification.commands.notification-service.dlt    # what and why
+scripts/dlt.py replay notification.commands.notification-service.dlt
+```
+
+End-to-end check of Phase 7 (emails, notifications, password reset,
+audit, an SMTP outage with retry, dead-letter and replay; ~4 minutes):
+
+``` bash
+scripts/e2e-phase7.py
 ```
 
 Start only the infrastructure and platform services (useful when running
@@ -1219,6 +1256,7 @@ python -m app.worker.main
 | User Profile Service | 8088 |
 | AI Service | 8000 (internal) |
 | Ollama (embeddings, LLM) | 11434 (internal) |
+| Mailpit (development SMTP, web UI) | 1025 (internal), 8025 (UI, 127.0.0.1) |
 | PostgreSQL | 5432 |
 | Kafka | 9092 |
 | Prometheus | 9090 |
@@ -1312,12 +1350,21 @@ LLM_TIMEOUT_SECONDS=90                 # timeout chain: LLM < AI_SERVICE_TIMEOUT
 ANSWER_MIN_SCORE=0.30                  # below: "not found" without calling the model
 CHUNK_SIZE=1000
 CHUNK_OVERLAP=150
-COMPOSE_PROFILES=ollama                # bundled Ollama container; empty it for another runtime
+COMPOSE_PROFILES=ollama,mailpit        # optional containers: Ollama (model runtime), Mailpit (dev SMTP)
 
 # Assistant Service (Phase 6)
 AI_SERVICE_URL=http://ai-service:8000  # internal Docker network only
 AI_SERVICE_TIMEOUT=100s                # whole AI call; then a clear 504 to the user
 ASSISTANT_RETENTION_DAYS=180           # inactive conversations are deleted after this
+
+# Notifications (Phase 7): SMTP server, Mailpit by default (profile "mailpit")
+PASSWORD_RESET_LINK_BASE_URL=http://localhost/reset-password
+SMTP_HOST=mailpit                      # real server: also SMTP_PORT=587, SMTP_AUTH=true,
+SMTP_PORT=1025                         # SMTP_STARTTLS=true, SMTP_USERNAME / SMTP_PASSWORD
+SMTP_AUTH=false
+SMTP_STARTTLS=false
+MAIL_FROM="Plateforme universitaire <no-reply@univ.local>"
+MAIL_TIME_ZONE=Africa/Casablanca       # dates written in emails
 
 # Kafka
 KAFKA_BOOTSTRAP_SERVERS=kafka:9092
@@ -1345,7 +1392,7 @@ at a time so that the platform stays runnable at the end of each phase.
 | 4. Document Service ✅ | Upload, metadata, categories, `DocumentStorage` with `LocalFileStorage`, outbox publishing | Usable document repository |
 | 5. AI context: RAG foundation ✅ | Ingestion Worker (extraction, chunking, embeddings, pgvector), AI Service retrieval with access filtering | Documents indexed asynchronously and retrievable |
 | 6. Assistant Service ✅ | Conversations, LLM integration, prompts, source references, timeouts and failure handling | Conversational assistant |
-| 7. Event reliability and async services | Idempotent consumers, retry and dead-letter topics, Notification Service, Audit Service | Reliable asynchronous processing |
+| 7. Event reliability and async services ✅ | Idempotent consumers, retry and dead-letter topics, Notification Service, Audit Service | Reliable asynchronous processing |
 | 8. Request Service | Submission, assignment, status state machine, history, attachments | End-to-end request workflow |
 | 9. Angular application and reporting | User-facing screens, dashboards, Reporting Service read models | Complete web experience |
 | 10. Quality and operations | Contract and end-to-end tests, per-service metrics, dashboards, CI/CD, hardening | Deployable and maintainable platform |
@@ -1434,6 +1481,9 @@ Available so far:
 -   [docs/phase-6-assistant.md](docs/phase-6-assistant.md): the
     assistant (answer generation, conversations, timeouts and failures,
     changing the chat model, tests and evaluation results).
+-   [docs/phase-7-notifications-audit.md](docs/phase-7-notifications-audit.md):
+    notifications (emails, in-app), password reset, audit log, and the
+    retry / dead-letter / replay policy of every consumer.
 -   [contracts/](contracts/README.md): Kafka event contracts and OpenAPI
     specifications of every implemented service.
 -   `services/*/README.md`: endpoints, configuration and behaviour of

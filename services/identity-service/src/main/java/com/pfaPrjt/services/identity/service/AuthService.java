@@ -20,6 +20,9 @@ import com.pfaPrjt.services.identity.entity.AccountStatus;
 import com.pfaPrjt.services.identity.entity.Credential;
 import com.pfaPrjt.services.identity.entity.RefreshToken;
 import com.pfaPrjt.services.identity.error.ApiException;
+import com.pfaPrjt.services.identity.event.IdentityEvents;
+import com.pfaPrjt.services.identity.event.OutboxWriter;
+import com.pfaPrjt.services.identity.event.Topics;
 import com.pfaPrjt.services.identity.repository.AccountRepository;
 import com.pfaPrjt.services.identity.repository.CredentialRepository;
 import com.pfaPrjt.services.identity.repository.RefreshTokenRepository;
@@ -42,6 +45,7 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokens;
     private final AccessTokenIssuer accessTokenIssuer;
     private final PasswordEncoder passwordEncoder;
+    private final OutboxWriter outbox;
     private final IdentityProperties.Jwt settings;
     private final IdentityProperties.LoginLockout lockout;
     private final Clock clock;
@@ -50,7 +54,7 @@ public class AuthService {
 
     public AuthService(AccountRepository accounts, CredentialRepository credentials,
             RoleAssignmentRepository assignments, RefreshTokenRepository refreshTokens,
-            AccessTokenIssuer accessTokenIssuer, PasswordEncoder passwordEncoder,
+            AccessTokenIssuer accessTokenIssuer, PasswordEncoder passwordEncoder, OutboxWriter outbox,
             IdentityProperties properties, Clock clock) {
         this.accounts = accounts;
         this.credentials = credentials;
@@ -58,6 +62,7 @@ public class AuthService {
         this.refreshTokens = refreshTokens;
         this.accessTokenIssuer = accessTokenIssuer;
         this.passwordEncoder = passwordEncoder;
+        this.outbox = outbox;
         this.settings = properties.jwt();
         this.lockout = properties.loginLockout();
         this.clock = clock;
@@ -160,6 +165,8 @@ public class AuthService {
         Instant now = clock.instant();
         credential.changePassword(passwordEncoder.encode(newPassword), now);
         refreshTokens.revokeAllOfAccount(accountId, now);
+        outbox.append(Topics.IDENTITY_EVENTS, accountId, IdentityEvents.PASSWORD_CHANGED,
+                new IdentityEvents.PasswordChanged(accountId, "CHANGE", now));
         log.info("Account {} changed its password; all sessions revoked", accountId);
     }
 

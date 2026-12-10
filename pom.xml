@@ -22,5 +22,7 @@
         <module>services/user-service</module>
         <module>services/document-service</module>
         <module>services/assistant-service</module>
+        <module>services/notification-service</module>
+        <module>services/audit-service</module>
     </modules>
 </project>

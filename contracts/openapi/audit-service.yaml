@@ -1,0 +1,103 @@
+openapi: 3.1.0
+info:
+  title: Audit Service
+  version: 1.0.0
+  description: |
+    Read-only search of the audit log (README §8). The log is built from the domain events of
+    `identity.events`, `user.events`, `document.events`, `request.events` and `assistant.events`
+    (contracts/events/): one entry per event, never changed or deleted (the database refuses it).
+    `notification.commands` is not audited: its commands carry one-time secrets.
+
+    **Scope:** `audit:read:all` sees every entry. `audit:read:department` sees only entries of the
+    departments of the caller's scoped role assignments (token claim `scopes.department`); entries
+    without a department (e.g. role definitions, document deletions) need `audit:read:all`. A
+    department reader with no department in scope sees nothing.
+
+    **Entries:** `actorId` = the user who did it (null for system actions and the bootstrap
+    administrator); `subjectType` + `subjectId` = what it was done to (the event's message key);
+    `details` = the event payload, without fields that look like secrets.
+servers:
+  - url: http://localhost
+    description: Nginx (development)
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/audit/events:
+    get:
+      operationId: searchAudit
+      summary: Search the audit log, newest first; filters combine with AND
+      x-permission: audit:read:all | audit:read:department
+      parameters:
+        - { name: actorId, in: query, schema: { type: string, format: uuid } }
+        - { name: subjectId, in: query, schema: { type: string }, description: "e.g. a userId or documentId" }
+        - { name: eventType, in: query, schema: { type: string }, description: "e.g. RoleAssigned" }
+        - { name: departmentCode, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time }, description: "occurredAt >= from" }
+        - { name: to, in: query, schema: { type: string, format: date-time }, description: "occurredAt < to" }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      content: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/audit/events/{id}:
+    get:
+      operationId: getAuditEntry
+      summary: One entry; 404 if outside the caller's scope
+      x-permission: audit:read:all | audit:read:department
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200': { description: The entry, content: { application/json: { schema: { $ref: '#/components/schemas/AuditEntry' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    AuditEntry:
+      type: object
+      required: [id, eventId, eventType, sourceTopic, subjectType, occurredAt, recordedAt, details]
+      properties:
+        id: { type: string, format: uuid }
+        eventId: { type: string, format: uuid, description: The event's ID (unique) }
+        eventType: { type: string }
+        eventVersion: { type: integer }
+        sourceTopic: { type: string }
+        producer: { type: [string, 'null'] }
+        actorId: { type: [string, 'null'], format: uuid }
+        subjectType: { type: string, enum: [USER, ROLE, DOCUMENT, REQUEST, CONVERSATION, OTHER] }
+        subjectId: { type: [string, 'null'] }
+        departmentCode: { type: [string, 'null'] }
+        correlationId: { type: [string, 'null'], description: X-Request-Id of the request that caused it }
+        occurredAt: { type: string, format: date-time }
+        recordedAt: { type: string, format: date-time }
+        details: { type: object, description: Event payload without secret-looking fields }
+    Page:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+    ErrorResponse:
+      $ref: './common.yaml#/components/schemas/ErrorResponse'
+  responses:
+    Error:
+      description: Uniform error body
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

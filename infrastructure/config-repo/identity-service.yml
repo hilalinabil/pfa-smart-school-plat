@@ -21,8 +21,13 @@ identity:
     # Angular activation page; the one-time token is appended as ?token=
     link-base-url: ${ACTIVATION_LINK_BASE_URL}
     log-link: false
+  password-reset:
+    token-ttl: 30m
+    # Angular page to choose a new password; the one-time token is appended as ?token=
+    link-base-url: ${PASSWORD_RESET_LINK_BASE_URL}
+    min-interval: 1m              # at most one reset email per account per minute
   token-cleanup:
-    # Nightly deletion of refresh tokens / activation links dead for more than 7 days (ISS-1)
+    # Nightly deletion of refresh tokens / activation and reset links dead for more than 7 days (ISS-1)
     cron: "0 45 3 * * *"
   login-lockout:
     # ISS-2: after 5 failed sign-ins lock for 1 min, doubling per further failure, max 30 min
@@ -34,8 +39,8 @@ info:
   description: Identity & Access Service - accounts, tokens, JWKS, permissions, roles.
 
 ---
-# Development: the Notification Service (which emails the link) does not exist yet,
-# so the activation link is written to the log.
+# Development: the links are also written to the log (the Notification Service emails them;
+# Mailpit catches the emails on http://127.0.0.1:8025). The e2e scripts read them from the log.
 spring:
   config:
     activate:

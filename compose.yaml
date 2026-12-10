@@ -5,10 +5,13 @@
 #   postgres, kafka (+ kafka-init) -> config-server -> discovery-server
 #   -> api-gateway, identity-service -> user-service, document-service -> nginx
 #   ollama (+ ollama-init: model download) -> ai-service, ingestion-worker
+#   -> assistant-service; notification-service, audit-service (Kafka consumers)
 #
-# Profiles: "ollama" (default through COMPOSE_PROFILES in .env) runs the local model runtime.
-# To use another runtime (vLLM, llama.cpp server, ... or a hosted API), remove it from
-# COMPOSE_PROFILES and point EMBEDDING_PROVIDER / EMBEDDING_BASE_URL at it: no file here changes.
+# Profiles (COMPOSE_PROFILES in .env):
+#   "ollama"  runs the local model runtime. To use another runtime (vLLM, llama.cpp server, ... or
+#             a hosted API), remove it and point EMBEDDING_* / LLM_* at it: no file here changes.
+#   "mailpit" runs a development SMTP server that catches every email (UI on 127.0.0.1:8025).
+#             For real emails, remove it and point SMTP_* at your mail server.
 #
 # Host ports: only Nginx (80) is part of the platform contract. The others are
 # published on 127.0.0.1 for development only and must not be exposed elsewhere.
@@ -269,6 +272,7 @@ services:
       JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL}
       JWT_REFRESH_TOKEN_TTL: ${JWT_REFRESH_TOKEN_TTL}
       ACTIVATION_LINK_BASE_URL: ${ACTIVATION_LINK_BASE_URL}
+      PASSWORD_RESET_LINK_BASE_URL: ${PASSWORD_RESET_LINK_BASE_URL}
     deploy:
       replicas: 2
       resources:
@@ -375,6 +379,102 @@ services:
       resources:
         limits:
           memory: 512m
+
+  # ---------------------------------------------------------------- Notifications and audit (Phase 7)
+
+  # Development SMTP server (profile "mailpit"): accepts every email and shows it in a web UI.
+  # Nothing leaves the machine. Internal SMTP port 1025; UI on the host for development only.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    profiles: [mailpit]
+    restart: unless-stopped
+    networks: [platform-net]
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: "1000"
+      MP_DATABASE: /data/mailpit.db         # keep the emails across restarts
+    volumes:
+      - mailpit-data:/data
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT}:8025"   # development only: read the emails in a browser
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+  notification-service:
+    <<: *spring-service
+    build: ./services/notification-service
+    image: university-platform/notification-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy   # JWKS for token verification
+    environment:
+      <<: [*spring-client-env, *kafka-client-env]
+      SERVER_PORT: 8085
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      NOTIFICATION_DB_NAME: ${NOTIFICATION_DB_NAME}
+      NOTIFICATION_DB_USER: ${NOTIFICATION_DB_USER}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_JWKS_URI: ${JWT_JWKS_URI}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USERNAME: ${SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SMTP_AUTH: ${SMTP_AUTH}
+      SMTP_STARTTLS: ${SMTP_STARTTLS}
+      MAIL_FROM: ${MAIL_FROM}
+      MAIL_TIME_ZONE: ${MAIL_TIME_ZONE}
+    deploy:
+      resources:
+        limits:
+          memory: 448m
+
+  audit-service:
+    <<: *spring-service
+    build: ./services/audit-service
+    image: university-platform/audit-service:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy   # JWKS for token verification
+    environment:
+      <<: [*spring-client-env, *kafka-client-env]
+      SERVER_PORT: 8086
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      AUDIT_DB_NAME: ${AUDIT_DB_NAME}
+      AUDIT_DB_USER: ${AUDIT_DB_USER}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_JWKS_URI: ${JWT_JWKS_URI}
+    deploy:
+      resources:
+        limits:
+          memory: 448m
 
   # ---------------------------------------------------------------- AI context (Phase 5)
 
@@ -549,3 +649,5 @@ volumes:
   request-attachments-storage:
   # Models downloaded by Ollama (profile "ollama").
   ollama-models:
+  # Emails caught by Mailpit (profile "mailpit"), kept across restarts.
+  mailpit-data:

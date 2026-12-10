@@ -37,6 +37,14 @@ public final class AuthDtos {
             @NotBlank @Size(min = PASSWORD_MIN, max = PASSWORD_MAX) String newPassword) {
     }
 
+    public record PasswordResetRequest(@NotBlank @Email @Size(max = 254) String email) {
+    }
+
+    public record PasswordResetConfirm(
+            @NotBlank @Size(max = 200) String token,
+            @NotBlank @Size(min = PASSWORD_MIN, max = PASSWORD_MAX) String newPassword) {
+    }
+
     public record TokenResponse(
             String tokenType,
             String accessToken,

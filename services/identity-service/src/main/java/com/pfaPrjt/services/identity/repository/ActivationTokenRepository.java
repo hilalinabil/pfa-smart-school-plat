@@ -16,13 +16,18 @@ import jakarta.persistence.LockModeType;
 public interface ActivationTokenRepository extends JpaRepository<ActivationToken, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select t from ActivationToken t where t.tokenHash = :tokenHash")
-    Optional<ActivationToken> findByTokenHashForUpdate(String tokenHash);
+    @Query("select t from ActivationToken t where t.tokenHash = :tokenHash and t.purpose = :purpose")
+    Optional<ActivationToken> findByTokenHashForUpdate(String tokenHash, ActivationToken.Purpose purpose);
 
-    /** A new link replaces the previous ones. */
+    /** A new link replaces the previous ones of the same purpose. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update ActivationToken t set t.usedAt = :now where t.accountId = :accountId and t.usedAt is null")
-    int invalidateAllOfAccount(UUID accountId, Instant now);
+    @Query("update ActivationToken t set t.usedAt = :now where t.accountId = :accountId and t.purpose = :purpose"
+            + " and t.usedAt is null")
+    int invalidateAllOfAccount(UUID accountId, ActivationToken.Purpose purpose, Instant now);
+
+    /** Was a link of this purpose created for the account after {@code since} (request throttling)? */
+    boolean existsByAccountIdAndPurposeAndCreatedAtAfter(UUID accountId, ActivationToken.Purpose purpose,
+            Instant since);
 
     /** Links that expired or were used before the given time; they can never be used again. */
     @Modifying

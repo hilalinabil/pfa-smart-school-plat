@@ -28,5 +28,9 @@ identity:
     token-ttl: 72h
     link-base-url: http://localhost/activate
     log-link: false
+  password-reset:
+    token-ttl: 30m
+    link-base-url: http://localhost/reset-password
+    min-interval: 1m
   outbox:
     poll-interval: 200ms

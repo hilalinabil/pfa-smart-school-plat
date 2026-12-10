@@ -155,12 +155,15 @@ public class AccessAdminService {
     public AssignmentResponse assignRole(UUID userId, UUID roleId, String departmentScope, UUID actor) {
         Account account = findAccount(userId);
         Role role = findRole(roleId);
-        return toResponse(assign(account, role, departmentScope, actor));
+        return toResponse(assign(account, role, departmentScope, actor, false));
     }
 
-    /** Used by administrators and by {@link AccountProvisioningService} (actor {@code null}). */
+    /**
+     * Used by administrators and by {@link AccountProvisioningService} ({@code initial}: roles requested
+     * at registration; actor = the administrator who registered the user, {@code null} for the bootstrap).
+     */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    RoleAssignment assign(Account account, Role role, String departmentScope, UUID actor) {
+    RoleAssignment assign(Account account, Role role, String departmentScope, UUID actor, boolean initial) {
         if (assignments.existsSame(account.getId(), role.getId(), departmentScope)) {
             throw ApiException.conflict("The user already holds this role with this scope.");
         }
@@ -168,7 +171,7 @@ public class AccessAdminService {
                 new RoleAssignment(account.getId(), role, departmentScope, actor, clock.instant()));
         outbox.append(Topics.IDENTITY_EVENTS, account.getId(), IdentityEvents.ROLE_ASSIGNED,
                 new IdentityEvents.RoleAssigned(account.getId(), assignment.getId(), role.getId(), role.getName(),
-                        scopeOf(assignment), actor));
+                        scopeOf(assignment), actor, initial));
         return assignment;
     }
 

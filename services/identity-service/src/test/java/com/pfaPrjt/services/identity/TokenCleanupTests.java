@@ -49,8 +49,8 @@ class TokenCleanupTests extends IntegrationTestSupport {
     }
 
     private void activationToken(UUID account, String hash, Instant expiresAt, Instant usedAt) {
-        jdbc.update("insert into activation_token (id, account_id, token_hash, created_at, expires_at, used_at)"
-                + " values (?, ?, ?, ?, ?, ?)", UUID.randomUUID(), account, hash,
+        jdbc.update("insert into activation_token (id, account_id, purpose, token_hash, created_at, expires_at, used_at)"
+                + " values (?, ?, 'ACTIVATION', ?, ?, ?, ?)", UUID.randomUUID(), account, hash,
                 Timestamp.from(expiresAt.minus(DAY.multipliedBy(3))), Timestamp.from(expiresAt),
                 usedAt == null ? null : Timestamp.from(usedAt));
     }

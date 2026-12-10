@@ -15,7 +15,7 @@ import jakarta.validation.constraints.NotNull;
 @Validated
 @ConfigurationProperties("identity")
 public record IdentityProperties(@Valid @NotNull Jwt jwt, @Valid @NotNull Activation activation,
-        @Valid @DefaultValue LoginLockout loginLockout) {
+        @Valid @NotNull PasswordReset passwordReset, @Valid @DefaultValue LoginLockout loginLockout) {
 
     /**
      * @param issuer          {@code iss} claim of every access token
@@ -28,10 +28,22 @@ public record IdentityProperties(@Valid @NotNull Jwt jwt, @Valid @NotNull Activa
     /**
      * @param tokenTtl    lifetime of an activation link
      * @param linkBaseUrl activation page of the frontend; the token is appended as {@code ?token=}
-     * @param logLink     development only: write the activation link to the log, because the
-     *                    Notification Service (which sends emails) does not exist yet
+     * @param logLink     development only: also write activation and password-reset links to the
+     *                    log (the Notification Service emails them; Mailpit catches them in dev)
      */
     public record Activation(@NotNull Duration tokenTtl, @NotBlank String linkBaseUrl, boolean logLink) {
+    }
+
+    /**
+     * "Forgot password" links.
+     *
+     * @param tokenTtl    lifetime of a reset link (short: it grants access to the account)
+     * @param linkBaseUrl reset page of the frontend; the token is appended as {@code ?token=}
+     * @param minInterval at most one link per account in this period; extra requests are ignored
+     *                    silently, so nobody can flood a mailbox
+     */
+    public record PasswordReset(@NotNull Duration tokenTtl, @NotBlank String linkBaseUrl,
+            @DefaultValue("1m") @NotNull Duration minInterval) {
     }
 
     /**

@@ -1,0 +1,13 @@
+Bonjour,
+
+Un compte a été créé pour vous sur la plateforme de l'université.
+
+Pour l'activer, choisissez votre mot de passe en ouvrant ce lien :
+{{activationLink}}
+
+Ce lien ne fonctionne qu'une fois et expire le {{expiresAt}}.
+
+Si vous n'attendiez pas ce message, ignorez-le : aucun compte ne sera activé sans vous.
+
+-- 
+Plateforme de l'université (message automatique, ne pas répondre)

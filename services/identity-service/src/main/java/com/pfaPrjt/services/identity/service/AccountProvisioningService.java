@@ -77,7 +77,7 @@ public class AccountProvisioningService {
             } else if (scope != null && !scope.matches(AccessDtos.SCOPE_VALUE_PATTERN)) {
                 log.warn("Initial role {} of user {} has an invalid scope; skipped", role.getId(), account.getId());
             } else if (!assignments.existsSame(account.getId(), role.getId(), initialRole.departmentScope())) {
-                accessAdmin.assign(account, role, initialRole.departmentScope(), event.registeredBy());
+                accessAdmin.assign(account, role, initialRole.departmentScope(), event.registeredBy(), true);
             }
         }
         activation.issueLink(account);
