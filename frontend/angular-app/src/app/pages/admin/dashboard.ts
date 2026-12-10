@@ -12,6 +12,7 @@ import { REQUEST_STATUS } from '../../core/labels';
 import { AuditEntry, Page, RequestStatus } from '../../core/models';
 
 const STATUSES = Object.keys(REQUEST_STATUS) as RequestStatus[];
+const OPEN_STATUSES: RequestStatus[] = ['SUBMITTED', 'UNDER_REVIEW', 'NEED_MORE_INFORMATION'];
 
 /** Number of items behind a paged query (size 1), or null if not allowed / failed. */
 function total(page$: Observable<Page<unknown>>): Observable<number | null> {
@@ -61,7 +62,12 @@ export class DashboardPage {
       students: can(['user:read:all']) ? total(this.users.search({ type: 'STUDENT', size: 1 })) : none,
       documents: can(['document:read:public', 'document:read:restricted']) ? total(this.docs.search({ size: 1 })) : none,
       failed: can(['document:update']) ? total(this.docs.search({ indexingStatus: 'FAILED', size: 1 })) : none,
-      unassigned: readsRequests ? total(this.requests.list({ view: 'ALL', unassigned: true, size: 1 })) : none,
+      // Only open requests need an assignee; the API filters on one status at a time.
+      unassigned: readsRequests
+        ? forkJoin(OPEN_STATUSES.map((s) => total(this.requests.list({ view: 'ALL', status: s, unassigned: true, size: 1 })))).pipe(
+            map((counts) => counts.reduce<number>((a, b) => a + (b ?? 0), 0)),
+          )
+        : none,
       statuses: readsRequests
         ? forkJoin(STATUSES.map((s) => total(this.requests.list({ view: 'ALL', status: s, size: 1 }))))
         : of([] as (number | null)[]),
@@ -72,7 +78,7 @@ export class DashboardPage {
           )
         : of([] as AuditEntry[]),
     }).subscribe((r) => {
-      const open = STATUSES.filter((s) => ['SUBMITTED', 'UNDER_REVIEW', 'NEED_MORE_INFORMATION'].includes(s))
+      const open = OPEN_STATUSES
         .map((s) => r.statuses[STATUSES.indexOf(s)] ?? 0)
         .reduce((a, b) => a + b, 0);
       const tiles: Tile[] = [];

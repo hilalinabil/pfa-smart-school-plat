@@ -60,10 +60,15 @@ browser ──▶ Nginx (image built from frontend/angular-app/Dockerfile)
 | Unit tests `npx ng test --watch=false` (Vitest): token claims, interceptor (bearer, refresh on 401, refresh before expiry, sign-out), guards, error translation, labels, user form rules | 15/15 |
 | Production build `npx ng build` | no warnings |
 | `scripts/e2e-frontend.mjs`, public pages (headless Firefox through Nginx): redirect to sign-in with return URL, fonts from own origin, French errors, forgot password, activation and reset links, security headers | 8/8 |
-| `scripts/e2e-frontend.mjs`, full workflow (needs `E2E_ADMIN_PASSWORD`) | not run yet |
+| `scripts/e2e-frontend.mjs`, full workflow (`E2E_ADMIN_PASSWORD`): activation of two accounts in the browser, student submits, manager assigns / reviews / asks for information / internal note, student sees bell + banner and answers, manager approves, history, refused admin page, assistant answer with sources, admin pages | 38/38 |
 
-Bug found by the browser test and fixed: a signed-out visitor opening a protected page came back to
-"Accès refusé" after signing in (`canMatch` permission guards run before the shell's sign-in guard).
+Bugs found by the browser test and fixed:
+- a signed-out visitor opening a protected page came back to "Accès refusé" after signing in
+  (`canMatch` permission guards run before the shell's sign-in guard);
+- the dashboard's "Non assignées" tile also counted closed and cancelled requests.
+
+The sign-in calls go through Nginx's rate limit (10/min per address); the browser test waits and
+retries when the page reports it, as a user would.
 
 ## Not done yet
 

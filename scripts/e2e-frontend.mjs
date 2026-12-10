@@ -198,13 +198,27 @@ class Browser {
     await this.go('/login');
   }
 
+  /** Sign in through the form. Nginx limits sign-in calls (10/min per IP): when the page says
+   *  so, wait and try again, like a patient user. */
   async signIn(email, password) {
-    await this.signOut();
-    await this.waitFor(`document.querySelector('input[type=email]')`);
-    await this.fill('input[type=email]', email);
-    await this.fill('input[autocomplete=current-password]', password);
-    await this.click('Se connecter');
-    return !!(await this.waitFor(`location.pathname !== '/login' && document.querySelector('app-shell')`));
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await this.signOut();
+      await this.waitFor(`document.querySelector('input[type=email]')`);
+      await this.fill('input[type=email]', email);
+      await this.fill('input[autocomplete=current-password]', password);
+      await this.click('Se connecter');
+      const outcome = await this.waitFor(
+        `document.querySelector('app-shell') ? 'in' : document.body.innerText.includes('Trop de tentatives') ? 'throttled' : null`);
+      if (outcome === 'in') {
+        return true;
+      }
+      if (outcome !== 'throttled') {
+        return false;
+      }
+      console.log('  (sign-in rate limit reached: waiting 30 s)');
+      await sleep(30000);
+    }
+    return false;
   }
 
   close() {
@@ -304,6 +318,11 @@ async function fullWorkflow(b) {
     await b.waitFor(`document.querySelectorAll('input[autocomplete=new-password]').length === 2`);
     await b.run(`const [pw] = args.map(JSON.parse); for (const el of document.querySelectorAll('input[autocomplete=new-password]')) { el.value = pw; el.dispatchEvent(new Event('input', { bubbles: true })); } return JSON.stringify(true);`, p.password);
     await b.click('Valider');
+    if (await b.waitFor(`document.body.innerText.includes('Trop de tentatives')`, 3000)) {
+      console.log('  (rate limit reached: waiting 30 s)');
+      await sleep(30000);
+      await b.click('Valider');
+    }
     check(await b.hasText('Votre compte est activé'), `${p.body.firstName} activates the account on the /activate page`);
   }
   await b.shot('10-activated');

@@ -1402,7 +1402,7 @@ at a time so that the platform stays runnable at the end of each phase.
 | 5. AI context: RAG foundation ✅ | Ingestion Worker (extraction, chunking, embeddings, pgvector), AI Service retrieval with access filtering | Documents indexed asynchronously and retrievable |
 | 6. Assistant Service ✅ | Conversations, LLM integration, prompts, source references, timeouts and failure handling | Conversational assistant |
 | 7. Event reliability and async services ✅ | Idempotent consumers, retry and dead-letter topics, Notification Service, Audit Service | Reliable asynchronous processing |
-| 8. Request Service | Submission, assignment, status state machine, history, attachments | End-to-end request workflow |
+| 8. Request Service ✅ | Submission, assignment, status state machine, history, attachments | End-to-end request workflow |
 | 9. Angular application and reporting (Angular ✅, Reporting pending) | User-facing screens, dashboards, Reporting Service read models | Complete web experience |
 | 10. Quality and operations | Contract and end-to-end tests, per-service metrics, dashboards, CI/CD, hardening | Deployable and maintainable platform |
 
