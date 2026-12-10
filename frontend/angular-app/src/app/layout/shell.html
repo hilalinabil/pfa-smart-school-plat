@@ -1,0 +1,48 @@
+<mat-toolbar class="topbar">
+  <button mat-icon-button (click)="toggle()" aria-label="Menu"><mat-icon>menu</mat-icon></button>
+  <a routerLink="/" class="brand"><mat-icon>school</mat-icon><span>Plateforme universitaire</span></a>
+  <span class="spacer"></span>
+  <a mat-icon-button routerLink="/notifications" matTooltip="Notifications" aria-label="Notifications">
+    <mat-icon [matBadge]="unread.count() || null" matBadgeColor="warn" matBadgeSize="small" aria-hidden="false">
+      notifications
+    </mat-icon>
+  </a>
+  <button mat-button [matMenuTriggerFor]="userMenu" class="user-button">
+    <span class="avatar">{{ initials() }}</span>
+    <span class="user-email">{{ auth.email() }}</span>
+  </button>
+  <mat-menu #userMenu="matMenu" xPosition="before">
+    <div class="menu-head small muted">{{ auth.roles().join(', ') }}</div>
+    <a mat-menu-item routerLink="/profile"><mat-icon>person</mat-icon>Mon profil</a>
+    <a mat-menu-item routerLink="/notifications"><mat-icon>tune</mat-icon>Notifications</a>
+    <mat-divider />
+    <button mat-menu-item (click)="logout()"><mat-icon>logout</mat-icon>Se déconnecter</button>
+  </mat-menu>
+</mat-toolbar>
+
+<mat-sidenav-container class="container">
+  <mat-sidenav [mode]="handset() ? 'over' : 'side'" [opened]="opened() && true" (closedStart)="opened.set(false)">
+    <mat-nav-list>
+      @for (item of mainNav(); track item.link) {
+        <a mat-list-item [routerLink]="item.link" routerLinkActive="active"
+           [routerLinkActiveOptions]="{ exact: !!item.exact }">
+          <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
+          <span matListItemTitle>{{ item.label }}</span>
+        </a>
+      }
+      @if (adminNav().length) {
+        <div class="section">Administration</div>
+        @for (item of adminNav(); track item.link) {
+          <a mat-list-item [routerLink]="item.link" routerLinkActive="active"
+             [routerLinkActiveOptions]="{ exact: !!item.exact }">
+            <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
+            <span matListItemTitle>{{ item.label }}</span>
+          </a>
+        }
+      }
+    </mat-nav-list>
+  </mat-sidenav>
+  <mat-sidenav-content>
+    <router-outlet />
+  </mat-sidenav-content>
+</mat-sidenav-container>

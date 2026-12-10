@@ -594,8 +594,10 @@ services:
 
   # ---------------------------------------------------------------- edge
 
+  # Edge: serves the Angular application (built into the image) and forwards /api to the gateway.
   nginx:
-    image: nginx:1.30.7-alpine
+    build: ./frontend/angular-app
+    image: university-platform/nginx:local
     restart: unless-stopped
     networks: [platform-net]
     depends_on:
@@ -603,7 +605,6 @@ services:
         condition: service_healthy
     volumes:
       - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./infrastructure/nginx/html:/usr/share/nginx/html:ro
     ports:
       - "80:80"
     healthcheck:

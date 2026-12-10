@@ -1,0 +1,70 @@
+<div class="page">
+  <div class="page-header">
+    <h1>{{ greeting() }}</h1>
+  </div>
+
+  <div class="shortcuts">
+    @for (s of shortcuts(); track s.link) {
+      <a class="shortcut card" [routerLink]="s.link">
+        <mat-icon>{{ s.icon }}</mat-icon>
+        <div>
+          <div class="title">{{ s.label }}</div>
+          <div class="muted small">{{ s.hint }}</div>
+        </div>
+      </a>
+    }
+  </div>
+
+  <div class="columns">
+    @if (requests().length || auth.has('request:create')) {
+      <section class="card">
+        <div class="row head">
+          <h2>{{ staff() && !auth.has('request:create') ? 'Demandes récentes' : 'Mes demandes' }}</h2>
+          <span class="spacer"></span>
+          <a mat-button routerLink="/requests">Tout voir</a>
+        </div>
+        @for (r of requests(); track r.id) {
+          <a class="line" [routerLink]="['/requests', r.id]">
+            <div class="grow">
+              <div>{{ r.subject }}</div>
+              <div class="muted small">{{ r.reference }} · {{ r.type.label }} · {{ r.updatedAt | date: 'short' }}</div>
+            </div>
+            <app-status-chip [status]="r.status" />
+          </a>
+        } @empty {
+          <div class="empty small">Aucune demande pour l'instant.</div>
+        }
+      </section>
+    }
+
+    <section class="card">
+      <div class="row head">
+        <h2>Notifications</h2>
+        <span class="spacer"></span>
+        <a mat-button routerLink="/notifications">Tout voir</a>
+      </div>
+      @for (n of notifications(); track n.id) {
+        <a class="line" [routerLink]="n.link || '/notifications'" [class.unread]="!n.readAt">
+          <div class="grow">
+            <div>{{ n.title }}</div>
+            <div class="muted small">{{ n.createdAt | date: 'short' }}</div>
+          </div>
+        </a>
+      } @empty {
+        <div class="empty small">Aucune notification.</div>
+      }
+    </section>
+
+    @if (profile(); as p) {
+      <section class="card">
+        <div class="row head"><h2>Mon profil</h2><span class="spacer"></span><a mat-button routerLink="/profile">Modifier</a></div>
+        <div class="stack small">
+          <div><strong>{{ p.firstName }} {{ p.lastName }}</strong> · {{ p.email }}</div>
+          @if (p.department) { <div>Département : {{ p.department.name }}</div> }
+          @if (p.programme) { <div>Filière : {{ p.programme.name }}</div> }
+          <div class="muted">Rôles : {{ auth.roles().join(', ') }}</div>
+        </div>
+      </section>
+    }
+  </div>
+</div>

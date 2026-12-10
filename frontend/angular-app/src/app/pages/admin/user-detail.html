@@ -1,0 +1,76 @@
+<div class="page">
+  @if (notFound()) { <div class="empty">Utilisateur introuvable. <a routerLink="/admin/users">Retour</a></div> }
+  @if (user(); as u) {
+    <div class="page-header">
+      <a mat-icon-button routerLink="/admin/users" aria-label="Retour"><mat-icon>arrow_back</mat-icon></a>
+      <h1>{{ u.firstName }} {{ u.lastName }}</h1>
+    </div>
+    <div class="grid-2">
+      <section class="card">
+        <div class="row"><h2>Profil</h2><span class="spacer"></span>
+          @if (auth.has('user:update:all') && !editing()) { <button mat-button (click)="startEdit()"><mat-icon>edit</mat-icon>Modifier</button> }
+        </div>
+        @if (editing()) {
+          <app-user-form [(value)]="form" />
+          <div class="row"><span class="spacer"></span><button mat-button (click)="editing.set(false)">Annuler</button>
+            <button mat-flat-button (click)="save()" [disabled]="!valid()">Enregistrer</button></div>
+        } @else {
+          <dl>
+            <dt>E-mail</dt><dd>{{ u.email }}</dd>
+            <dt>Profil</dt><dd>{{ userTypes[u.userType] }}</dd>
+            <dt>Département</dt><dd>{{ u.department?.name ?? '—' }}</dd>
+            @if (u.programme) { <dt>Filière</dt><dd>{{ u.programme.name }}</dd> }
+            @if (u.studentNumber) { <dt>N° étudiant</dt><dd>{{ u.studentNumber }}</dd> }
+            @if (u.staffUnit) { <dt>Service</dt><dd>{{ u.staffUnit }}</dd> }
+            <dt>Téléphone</dt><dd>{{ u.phone ?? '—' }}</dd>
+            <dt>Créé le</dt><dd>{{ u.createdAt | date: 'medium' }}</dd>
+          </dl>
+        }
+      </section>
+
+      @if (account(); as a) {
+        <section class="card">
+          <h2>Compte et rôles</h2>
+          <dl>
+            <dt>Statut</dt>
+            <dd><app-chip [tone]="a.status === 'ACTIVE' ? 'ok' : a.status === 'PENDING_ACTIVATION' ? 'warn' : 'muted'">{{ accountStatus[a.status] }}</app-chip></dd>
+            @if (a.activatedAt) { <dt>Activé le</dt><dd>{{ a.activatedAt | date: 'medium' }}</dd> }
+            @if (a.deactivatedAt) { <dt>Désactivé le</dt><dd>{{ a.deactivatedAt | date: 'medium' }}</dd> }
+          </dl>
+          @if (auth.has('account:manage')) {
+            <div class="row">
+              @if (a.status === 'ACTIVE') { <button mat-stroked-button (click)="deactivate()"><mat-icon>block</mat-icon>Désactiver</button> }
+              @if (a.status === 'DEACTIVATED') { <button mat-stroked-button (click)="reactivate()"><mat-icon>check_circle</mat-icon>Réactiver</button> }
+              @if (a.status === 'PENDING_ACTIVATION') { <button mat-stroked-button (click)="resendActivation()"><mat-icon>mail</mat-icon>Renvoyer le lien d'activation</button> }
+            </div>
+          }
+          <h2 style="margin-top:16px">Rôles</h2>
+          @for (asg of a.assignments; track asg.id) {
+            <div class="assignment">
+              <span class="grow"><strong>{{ asg.roleName }}</strong> <span class="muted small">· {{ scopeLabel(asg.scope) }} · depuis le {{ asg.assignedAt | date: 'shortDate' }}</span></span>
+              @if (auth.has('role:assign')) { <button mat-icon-button (click)="revoke(asg.id, asg.roleName)" aria-label="Retirer"><mat-icon>close</mat-icon></button> }
+            </div>
+          } @empty { <div class="muted small">Aucun rôle.</div> }
+          @if (auth.has('role:assign')) {
+            <div class="row" style="margin-top:12px">
+              <mat-form-field class="grow">
+                <mat-label>Ajouter un rôle</mat-label>
+                <mat-select [(ngModel)]="newRole">
+                  @for (r of roles(); track r.id) { <mat-option [value]="r.id">{{ r.name }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Département</mat-label>
+                <mat-select [(ngModel)]="newScope">
+                  <mat-option [value]="''">Tous</mat-option>
+                  @for (d of departments() ?? []; track d.code) { <mat-option [value]="d.code">{{ d.name }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+              <button mat-flat-button (click)="assign()" [disabled]="!newRole">Attribuer</button>
+            </div>
+          }
+        </section>
+      }
+    </div>
+  }
+</div>

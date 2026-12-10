@@ -5,8 +5,10 @@
 > administrative service workflows.
 
 **Project status:** In development: platform foundation (Phase 2),
-Identity & Access + User Profile services (Phase 3) and Document Service
-(Phase 4) and AI context / RAG foundation (Phase 5) implemented\
+Identity & Access + User Profile services (Phase 3), Document Service
+(Phase 4), AI context / RAG foundation (Phase 5), Assistant (Phase 6),
+Notification and Audit (Phase 7), Request Service (Phase 8) and the
+Angular application (Phase 9) implemented; Reporting Service pending\
 **Project type:** Academic software engineering project\
 **Proposed architecture:** Microservices — an Angular frontend behind an
 Nginx edge proxy and a Spring Cloud API gateway with service discovery,
@@ -928,7 +930,7 @@ university-platform/
 ├── pom.xml                        # Maven aggregator only (builds all Java modules)
 │
 ├── frontend/
-│   └── angular-app/
+│   └── angular-app/               # Angular 21 + Material, built into the nginx image
 │
 ├── platform/
 │   ├── config-server/             # Spring Cloud Config
@@ -1064,7 +1066,13 @@ profile also writes the link to the identity-service log:
 docker compose logs identity-service | grep "activation link"
 ```
 
-Activate the account with the `token` from that link, then sign in:
+Open the link: the web application (<http://localhost/activate?token=...>)
+lets you choose a password, then sign in at <http://localhost>. Every
+screen is reachable from there; see
+[docs/phase-9-frontend.md](docs/phase-9-frontend.md).
+
+Without the browser, activate the account with the `token` from that link,
+then sign in:
 
 ``` bash
 curl -X POST http://localhost/api/v1/auth/activate -H 'Content-Type: application/json' \
@@ -1209,8 +1217,8 @@ rest of the platform runs in Docker.
 
 ``` bash
 cd frontend/angular-app
-npm install
-npm start
+npm ci
+npm start      # http://localhost:4200; /api goes to FRONTEND_DEV_API_TARGET (.env)
 ```
 
 **A Spring Boot service** (same pattern for every Java service)
@@ -1242,7 +1250,8 @@ python -m app.worker.main
 
 | Component | Port |
 |---|---|
-| Nginx edge proxy | 80 / 443 |
+| Nginx edge proxy (serves the Angular application) | 80 / 443 |
+| Angular dev server (`npm start`, development only) | 4200 |
 | API Gateway | 8080 |
 | Discovery Server (Eureka dashboard) | 8761 |
 | Config Server | 8888 |
@@ -1394,7 +1403,7 @@ at a time so that the platform stays runnable at the end of each phase.
 | 6. Assistant Service ✅ | Conversations, LLM integration, prompts, source references, timeouts and failure handling | Conversational assistant |
 | 7. Event reliability and async services ✅ | Idempotent consumers, retry and dead-letter topics, Notification Service, Audit Service | Reliable asynchronous processing |
 | 8. Request Service | Submission, assignment, status state machine, history, attachments | End-to-end request workflow |
-| 9. Angular application and reporting | User-facing screens, dashboards, Reporting Service read models | Complete web experience |
+| 9. Angular application and reporting (Angular ✅, Reporting pending) | User-facing screens, dashboards, Reporting Service read models | Complete web experience |
 | 10. Quality and operations | Contract and end-to-end tests, per-service metrics, dashboards, CI/CD, hardening | Deployable and maintainable platform |
 
 If time becomes short, the Audit and Reporting services can be delivered

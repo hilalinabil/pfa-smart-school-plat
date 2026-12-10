@@ -1,0 +1,45 @@
+<div class="page">
+  <div class="page-header">
+    <a mat-icon-button routerLink="/requests" aria-label="Retour"><mat-icon>arrow_back</mat-icon></a>
+    <h1>Nouvelle demande</h1>
+  </div>
+
+  <h2 class="step">1. Type de demande</h2>
+  <div class="types">
+    @for (t of types(); track t.code) {
+      <button type="button" class="type card" [class.selected]="type()?.code === t.code" (click)="choose(t)">
+        <div class="label">{{ t.label }}</div>
+        <div class="muted small">{{ t.description }}</div>
+        @if (t.requiresAttachment) { <div class="small req"><mat-icon inline>attach_file</mat-icon> Pièce jointe obligatoire</div> }
+      </button>
+    } @empty {
+      <div class="empty">Aucun type de demande disponible.</div>
+    }
+  </div>
+
+  @if (type(); as t) {
+    <h2 class="step">2. Détails</h2>
+    <form class="card stack details" (ngSubmit)="submit()">
+      <mat-form-field>
+        <mat-label>Objet</mat-label>
+        <input matInput [(ngModel)]="subject" name="subject" maxlength="200" required />
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label>Description</mat-label>
+        <textarea matInput [(ngModel)]="description" name="description" rows="6" maxlength="5000" required
+                  placeholder="Expliquez votre demande : module, semestre, motif…"></textarea>
+        <mat-hint align="end">{{ description.length }} / 5000</mat-hint>
+      </mat-form-field>
+      <app-file-picker [(files)]="files" [multiple]="true" [accept]="accept"
+                       [hint]="'PDF, DOCX, JPEG ou PNG · 10 Mo max par fichier' + (t.requiresAttachment ? ' · obligatoire' : '')" />
+      @if (tooBig().length) { <div class="chip bad">Trop volumineux (10 Mo max) : {{ tooBig().join(', ') }}</div> }
+      @if (error()) { <div class="chip bad">{{ error() }}</div> }
+      @if (busy()) { <mat-progress-bar mode="indeterminate" /> }
+      <div class="row">
+        <span class="spacer"></span>
+        <a mat-button routerLink="/requests">Annuler</a>
+        <button mat-flat-button type="submit" [disabled]="!valid() || busy()">Envoyer la demande</button>
+      </div>
+    </form>
+  }
+</div>

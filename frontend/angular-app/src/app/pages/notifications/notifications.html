@@ -1,0 +1,41 @@
+<div class="page">
+  <div class="page-header">
+    <h1>Notifications</h1>
+    <mat-button-toggle-group [value]="unreadOnly" (change)="filter($event.value)" hideSingleSelectionIndicator>
+      <mat-button-toggle [value]="false">Toutes</mat-button-toggle>
+      <mat-button-toggle [value]="true">Non lues</mat-button-toggle>
+    </mat-button-toggle-group>
+    <button mat-stroked-button (click)="markAll()"><mat-icon>done_all</mat-icon>Tout marquer comme lu</button>
+  </div>
+
+  <div class="layout">
+    <section class="card list">
+      @for (n of page()?.content ?? []; track n.id) {
+        <div class="item" [class.unread]="!n.readAt">
+          <mat-icon class="icon">{{ icons[n.category] }}</mat-icon>
+          <button class="body" type="button" (click)="open(n)">
+            <div class="title">{{ n.title }}</div>
+            <div class="small">{{ n.body }}</div>
+            <div class="muted small">{{ n.createdAt | date: 'medium' }}</div>
+          </button>
+          @if (!n.readAt) {
+            <button mat-icon-button (click)="markRead(n)" aria-label="Marquer comme lu"><mat-icon>check</mat-icon></button>
+          }
+        </div>
+      } @empty {
+        <div class="empty">{{ unreadOnly ? 'Aucune notification non lue.' : 'Aucune notification.' }}</div>
+      }
+      @if ((page()?.totalElements ?? 0) > 20) {
+        <mat-paginator [length]="page()?.totalElements" [pageSize]="20" [pageSizeOptions]="[20, 50, 100]" (page)="paginate($event)" />
+      }
+    </section>
+
+    <section class="card prefs">
+      <h2>Me prévenir pour</h2>
+      @for (p of preferences(); track p.category) {
+        <mat-slide-toggle [checked]="p.enabled" (change)="toggle(p, $event.checked)">{{ categories[p.category] }}</mat-slide-toggle>
+      }
+      <p class="muted small">Les e-mails de sécurité (activation, mot de passe) sont toujours envoyés.</p>
+    </section>
+  </div>
+</div>

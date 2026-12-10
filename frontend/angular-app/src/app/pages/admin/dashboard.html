@@ -1,0 +1,44 @@
+<div class="page">
+  <div class="page-header"><h1>Tableau de bord</h1></div>
+
+  <div class="tiles">
+    @for (t of tiles(); track t.label) {
+      <a class="tile card" [routerLink]="t.link">
+        <div class="tile-head"><mat-icon>{{ t.icon }}</mat-icon>{{ t.label }}</div>
+        <div class="value">{{ t.value ?? '—' }}</div>
+        @if (t.hint) { <div class="muted small">{{ t.hint }}</div> }
+      </a>
+    }
+  </div>
+
+  <div class="columns">
+    @if (byStatus().length && auth.hasAny('request:read:all', 'request:read:department')) {
+      <section class="card">
+        <h2>Demandes par statut</h2>
+        <div class="muted small">{{ auth.has('request:read:all') ? 'Toutes les demandes' : 'Demandes de vos départements' }}</div>
+        <div class="bars" role="table" aria-label="Demandes par statut">
+          @for (s of byStatus(); track s.status) {
+            <div class="bar-row" role="row" [title]="s.label + ' : ' + s.count">
+              <span class="bar-label" role="rowheader">{{ s.label }}</span>
+              <span class="bar-track"><span class="bar" [style.width]="width(s.count)"></span></span>
+              <span class="bar-value" role="cell">{{ s.count }}</span>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    @if (recent().length) {
+      <section class="card">
+        <div class="row"><h2>Activité récente</h2><span class="spacer"></span><a mat-button routerLink="/admin/audit">Journal complet</a></div>
+        @for (e of recent(); track e.id) {
+          <div class="event">
+            <div>{{ e.eventType }}</div>
+            <div class="muted small">{{ e.occurredAt | date: 'short' }} · {{ e.subjectType }}@if (e.departmentCode) { · {{ e.departmentCode }} }</div>
+          </div>
+        }
+      </section>
+    }
+  </div>
+  <p class="muted small">Statistiques calculées en direct à partir des services. Le service de reporting fournira des indicateurs détaillés.</p>
+</div>

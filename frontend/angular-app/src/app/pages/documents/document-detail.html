@@ -1,0 +1,106 @@
+<div class="page">
+  @if (notFound()) {
+    <div class="empty">Document introuvable ou non accessible. <a routerLink="/documents">Retour aux documents</a></div>
+  }
+  @if (doc(); as d) {
+    <div class="page-header">
+      <a mat-icon-button routerLink="/documents" aria-label="Retour"><mat-icon>arrow_back</mat-icon></a>
+      <h1>{{ d.title }}</h1>
+      <button mat-stroked-button (click)="download()"><mat-icon>download</mat-icon>Télécharger</button>
+      @if (auth.has('document:delete')) {
+        <button mat-stroked-button (click)="remove()"><mat-icon>delete</mat-icon>Supprimer</button>
+      }
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="row"><h2>Informations</h2><span class="spacer"></span>
+          @if (auth.has('document:update') && !editing()) { <button mat-button (click)="startEdit()"><mat-icon>edit</mat-icon>Modifier</button> }
+        </div>
+        @if (editing()) {
+          <div class="stack">
+            <mat-form-field><mat-label>Titre</mat-label><input matInput [(ngModel)]="edit.title" maxlength="200" /></mat-form-field>
+            <mat-form-field><mat-label>Description</mat-label><textarea matInput [(ngModel)]="edit.description" rows="3"></textarea></mat-form-field>
+            <mat-form-field>
+              <mat-label>Catégorie</mat-label>
+              <mat-select [(ngModel)]="edit.categoryCode">
+                @for (c of categories() ?? []; track c.code) { <mat-option [value]="c.code">{{ c.name }}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+            <div class="row"><button mat-button (click)="editing.set(false)">Annuler</button>
+              <button mat-flat-button (click)="saveEdit()" [disabled]="!edit.title.trim()">Enregistrer</button></div>
+          </div>
+        } @else {
+          <dl>
+            <dt>Catégorie</dt><dd>{{ d.category.name }}</dd>
+            <dt>Description</dt><dd class="pre">{{ d.description || '—' }}</dd>
+            <dt>Visibilité</dt><dd>{{ visibility[d.visibility] }}@if (d.departmentCode) { · département {{ d.departmentCode }} }</dd>
+            <dt>Fichier</dt><dd>{{ d.currentVersion.filename }} ({{ size(d.currentVersion.sizeBytes) }})</dd>
+            <dt>Version</dt><dd>{{ d.currentVersion.number }}</dd>
+            <dt>Mis à jour</dt><dd>{{ d.updatedAt | date: 'medium' }}</dd>
+          </dl>
+        }
+      </section>
+
+      <section class="card stack">
+        <h2>Assistant</h2>
+        <div class="row">
+          <app-chip [tone]="tone()">{{ indexing[d.indexingStatus] }}</app-chip>
+          @if (d.indexingStatus === 'PENDING') { <button mat-button (click)="load()"><mat-icon>refresh</mat-icon>Actualiser</button> }
+        </div>
+        @if (d.indexingError) { <div class="small chip bad pre">{{ d.indexingError }}</div> }
+        <p class="muted small">
+          @switch (d.indexingStatus) {
+            @case ('INDEXED') { L'assistant peut citer ce document dans ses réponses. }
+            @case ('PENDING') { Le document est en cours d'analyse ; l'assistant pourra l'utiliser dans quelques instants. }
+            @case ('FAILED') { L'assistant ne peut pas utiliser ce document. }
+          }
+        </p>
+        @if (d.indexingStatus === 'FAILED' && auth.has('document:update')) {
+          <div><button mat-flat-button (click)="reindex()"><mat-icon>replay</mat-icon>Relancer l'indexation</button></div>
+        }
+
+        @if (auth.has('document:manage-access')) {
+          <h2>Accès</h2>
+          <div class="row">
+            <mat-form-field>
+              <mat-label>Visibilité</mat-label>
+              <mat-select [(ngModel)]="access.visibility">
+                <mat-option value="PUBLIC">Public</mat-option>
+                <mat-option value="RESTRICTED">Restreint</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Département</mat-label>
+              <mat-select [(ngModel)]="access.departmentCode">
+                <mat-option value="">Aucun</mat-option>
+                @for (dep of departments() ?? []; track dep.code) { <mat-option [value]="dep.code">{{ dep.name }}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+            <button mat-stroked-button (click)="saveAccess()">Appliquer</button>
+          </div>
+        }
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:16px">
+      <div class="row"><h2>Versions</h2><span class="spacer"></span>
+        @if (auth.has('document:update')) {
+          <button mat-stroked-button (click)="fileInput.click()"><mat-icon>upload_file</mat-icon>Nouvelle version</button>
+          <input #fileInput type="file" hidden [accept]="accept" (change)="newVersion(fileInput)" />
+        }
+      </div>
+      <table mat-table [dataSource]="versions()" class="full">
+        <ng-container matColumnDef="number"><th mat-header-cell *matHeaderCellDef>N°</th><td mat-cell *matCellDef="let v">{{ v.number }}</td></ng-container>
+        <ng-container matColumnDef="filename"><th mat-header-cell *matHeaderCellDef>Fichier</th><td mat-cell *matCellDef="let v">{{ v.filename }}</td></ng-container>
+        <ng-container matColumnDef="size"><th mat-header-cell *matHeaderCellDef>Taille</th><td mat-cell *matCellDef="let v">{{ size(v.sizeBytes) }}</td></ng-container>
+        <ng-container matColumnDef="uploaded"><th mat-header-cell *matHeaderCellDef>Envoyé le</th><td mat-cell *matCellDef="let v">{{ v.uploadedAt | date: 'medium' }}</td></ng-container>
+        <ng-container matColumnDef="download"><th mat-header-cell *matHeaderCellDef></th>
+          <td mat-cell *matCellDef="let v"><button mat-icon-button (click)="download(v.number)" aria-label="Télécharger"><mat-icon>download</mat-icon></button></td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="versionColumns"></tr>
+        <tr mat-row *matRowDef="let v; columns: versionColumns"></tr>
+      </table>
+    </section>
+  }
+</div>

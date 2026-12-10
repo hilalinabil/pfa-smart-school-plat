@@ -1,0 +1,58 @@
+<div class="page">
+  <div class="page-header"><h1>Mon profil</h1></div>
+  <div class="grid-2">
+    <section class="card">
+      <h2>Informations</h2>
+      @if (user(); as u) {
+        <dl>
+          <dt>Nom</dt><dd>{{ u.firstName }} {{ u.lastName }}</dd>
+          <dt>E-mail</dt><dd>{{ u.email }}</dd>
+          <dt>Profil</dt><dd>{{ userTypes[u.userType] }}</dd>
+          @if (u.department) { <dt>Département</dt><dd>{{ u.department.name }}</dd> }
+          @if (u.programme) { <dt>Filière</dt><dd>{{ u.programme.name }}</dd> }
+          @if (u.studentNumber) { <dt>N° étudiant</dt><dd>{{ u.studentNumber }}</dd> }
+          @if (u.staffUnit) { <dt>Service</dt><dd>{{ u.staffUnit }}</dd> }
+          <dt>Rôles</dt><dd>{{ auth.roles().join(', ') || '—' }}</dd>
+          <dt>Membre depuis</dt><dd>{{ u.createdAt | date: 'longDate' }}</dd>
+        </dl>
+        <p class="muted small">Pour corriger votre nom ou votre filière, contactez la scolarité.</p>
+        @if (auth.has('user:update:own')) {
+          <form (ngSubmit)="savePhone()">
+            <mat-form-field>
+              <mat-label>Téléphone</mat-label>
+              <input matInput [formControl]="phone" autocomplete="tel" />
+              @if (phone.invalid) { <mat-error>Numéro invalide.</mat-error> }
+            </mat-form-field>
+            <div><button mat-flat-button type="submit" [disabled]="phone.invalid || phone.pristine">Enregistrer</button></div>
+          </form>
+        }
+      } @else {
+        <dl><dt>E-mail</dt><dd>{{ auth.email() }}</dd><dt>Rôles</dt><dd>{{ auth.roles().join(', ') }}</dd></dl>
+      }
+    </section>
+
+    <section class="card">
+      <h2>Changer de mot de passe</h2>
+      <form [formGroup]="passwords" (ngSubmit)="changePassword()">
+        <mat-form-field>
+          <mat-label>Mot de passe actuel</mat-label>
+          <input matInput type="password" formControlName="currentPassword" autocomplete="current-password" />
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Nouveau mot de passe</mat-label>
+          <input matInput type="password" formControlName="newPassword" autocomplete="new-password" />
+          <mat-hint>Au moins {{ min }} caractères</mat-hint>
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Confirmer</mat-label>
+          <input matInput type="password" formControlName="confirm" autocomplete="new-password" />
+          @if (passwords.hasError('mismatch') && passwords.controls.confirm.dirty) {
+            <mat-hint class="mat-error">Les deux mots de passe sont différents.</mat-hint>
+          }
+        </mat-form-field>
+        <p class="muted small">Toutes vos sessions seront fermées.</p>
+        <div><button mat-flat-button type="submit" [disabled]="passwords.invalid || busy()">Changer le mot de passe</button></div>
+      </form>
+    </section>
+  </div>
+</div>

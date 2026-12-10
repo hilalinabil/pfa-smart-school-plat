@@ -1,0 +1,19 @@
+:host { display: flex; flex-direction: column; height: 100vh; }
+.topbar {
+  position: sticky; top: 0; z-index: 3; gap: 4px;
+  background: var(--mat-sys-primary); color: var(--mat-sys-on-primary);
+  --mat-icon-button-icon-color: var(--mat-sys-on-primary);
+  --mat-button-text-label-text-color: var(--mat-sys-on-primary);
+}
+.brand { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; font: var(--mat-sys-title-medium); }
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--mat-sys-on-primary); color: var(--mat-sys-primary); font-weight: 500; margin-right: 8px;
+}
+.user-email { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.menu-head { padding: 8px 16px; max-width: 260px; }
+.container { flex: 1; }
+mat-sidenav { width: 248px; border-right: 1px solid var(--mat-sys-outline-variant); }
+.section { padding: 16px 16px 4px; font: var(--mat-sys-label-medium); color: var(--mat-sys-on-surface-variant); text-transform: uppercase; }
+a.active { background: var(--mat-sys-secondary-container); border-radius: 24px; }
+@media (max-width: 600px) { .user-email, .brand span { display: none; } }

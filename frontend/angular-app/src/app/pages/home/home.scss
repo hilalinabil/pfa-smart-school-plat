@@ -1,0 +1,11 @@
+.shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.shortcut { display: flex; gap: 12px; align-items: flex-start; text-decoration: none; color: inherit; transition: box-shadow .15s; }
+.shortcut:hover { box-shadow: var(--mat-sys-level2); }
+.shortcut mat-icon { color: var(--mat-sys-primary); }
+.title { font: var(--mat-sys-title-small); }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.head h2 { font: var(--mat-sys-title-medium); margin: 0; }
+.line { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--mat-sys-outline-variant); text-decoration: none; color: inherit; }
+.line:hover { background: var(--mat-sys-surface-container); }
+.line.unread { font-weight: 500; }
+.grow { flex: 1; min-width: 0; }

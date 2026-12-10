@@ -1,0 +1,133 @@
+<div class="page">
+  @if (notFound()) {
+    <div class="empty">Demande introuvable ou non accessible. <a routerLink="/requests">Retour aux demandes</a></div>
+  }
+  @if (request(); as r) {
+    <div class="page-header">
+      <a mat-icon-button routerLink="/requests" aria-label="Retour"><mat-icon>arrow_back</mat-icon></a>
+      <h1>{{ r.summary.subject }}</h1>
+      <app-status-chip [status]="r.summary.status" />
+    </div>
+    <div class="muted sub">
+      {{ r.summary.reference }} · {{ r.summary.type.label }} · déposée le {{ r.summary.createdAt | date: 'medium' }}
+      par {{ r.summary.requester | person }}@if (r.summary.departmentCode) { · service {{ r.summary.departmentCode }} }
+    </div>
+
+    @if (waitingForMe()) {
+      <div class="banner">
+        <mat-icon>info</mat-icon>
+        <div>
+          <strong>Des informations vous sont demandées.</strong>
+          @if (r.history.at(-1)?.reason; as reason) { <div class="pre">{{ reason }}</div> }
+          <div class="small">Répondez par un message ci-dessous (et ajoutez un fichier si besoin) : la demande repartira en examen.</div>
+        </div>
+      </div>
+    }
+
+    @if (actions().length) {
+      <div class="row actions">
+        @for (a of actions(); track a.status) {
+          @if (a.danger) {
+            <button mat-stroked-button class="danger" (click)="move(a.status)" [disabled]="busy()">{{ a.label }}</button>
+          } @else {
+            <button mat-flat-button (click)="move(a.status)" [disabled]="busy()">{{ a.label }}</button>
+          }
+        }
+      </div>
+    }
+
+    <div class="layout">
+      <div class="stack">
+        <section class="card">
+          <h2>Description</h2>
+          <div class="pre">{{ r.description }}</div>
+        </section>
+
+        <section class="card">
+          <h2>Échanges</h2>
+          @for (c of r.comments; track c.id) {
+            <div class="comment" [class.internal]="c.internal" [class.mine]="c.author.id === auth.userId()">
+              <div class="small muted">
+                <strong>{{ c.author | person }}</strong> · {{ c.createdAt | date: 'short' }}
+                @if (c.internal) { · <span class="chip warn">Note interne</span> }
+              </div>
+              <div class="pre">{{ c.body }}</div>
+            </div>
+          } @empty {
+            <div class="muted small">Aucun message.</div>
+          }
+          @if (r.actions.comment) {
+            <form class="stack composer" (ngSubmit)="sendComment()">
+              <mat-form-field>
+                <mat-label>{{ internal ? 'Note interne (invisible pour le demandeur)' : 'Votre message' }}</mat-label>
+                <textarea matInput [(ngModel)]="comment" name="comment" rows="3" maxlength="5000"></textarea>
+              </mat-form-field>
+              <div class="row">
+                @if (r.actions.commentInternal) {
+                  <mat-checkbox [(ngModel)]="internal" name="internal">Note interne</mat-checkbox>
+                }
+                <span class="spacer"></span>
+                <button mat-flat-button type="submit" [disabled]="!comment.trim() || busy()"><mat-icon>send</mat-icon>Envoyer</button>
+              </div>
+            </form>
+          }
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="card">
+          <h2>Prise en charge</h2>
+          <div>{{ r.summary.assignee | person: 'Non assignée' }}</div>
+          @if (r.actions.assign) {
+            <div class="stack assign">
+              <mat-form-field>
+                <mat-label>Assigner à</mat-label>
+                <mat-select [(ngModel)]="assignee">
+                  <mat-option [value]="null">Personne</mat-option>
+                  @for (s of staff(); track s.id) { <mat-option [value]="s.id">{{ s.name }} · {{ s.departmentCode ?? '' }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+              <div class="row">
+                <button mat-stroked-button (click)="assign(assignee)" [disabled]="busy() || assignee === (r.summary.assignee?.id ?? null)">Assigner</button>
+                @if (r.summary.assignee?.id !== auth.userId()) {
+                  <button mat-button (click)="takeIt()" [disabled]="busy()">Me l'assigner</button>
+                }
+              </div>
+            </div>
+          }
+        </section>
+
+        <section class="card">
+          <div class="row"><h2>Pièces jointes</h2><span class="spacer"></span>
+            @if (r.actions.addAttachment) {
+              <button mat-icon-button (click)="fileInput.click()" matTooltip="Ajouter un fichier" [disabled]="busy()"><mat-icon>attach_file</mat-icon></button>
+              <input #fileInput type="file" hidden [accept]="accept" (change)="addFile(fileInput)" />
+            }
+          </div>
+          @for (a of r.attachments; track a.id) {
+            <button class="file" type="button" (click)="download(a)">
+              <mat-icon>description</mat-icon>
+              <span class="grow">{{ a.filename }}<br /><span class="muted small">{{ size(a.sizeBytes) }} · {{ a.uploadedBy | person }}</span></span>
+              <mat-icon>download</mat-icon>
+            </button>
+          } @empty {
+            <div class="muted small">Aucune pièce jointe.</div>
+          }
+        </section>
+
+        <section class="card">
+          <h2>Historique</h2>
+          <ol class="timeline">
+            @for (h of r.history; track $index) {
+              <li>
+                <div><strong>{{ statusLabel[h.toStatus] }}</strong></div>
+                <div class="small muted">{{ h.changedAt | date: 'short' }} · {{ h.changedBy | person }}</div>
+                @if (h.reason) { <div class="small pre">« {{ h.reason }} »</div> }
+              </li>
+            }
+          </ol>
+        </section>
+      </div>
+    </div>
+  }
+</div>

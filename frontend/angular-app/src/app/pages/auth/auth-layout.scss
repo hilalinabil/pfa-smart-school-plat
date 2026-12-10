@@ -1,0 +1,9 @@
+:host { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
+  background: linear-gradient(135deg, var(--mat-sys-primary-container), var(--mat-sys-surface-container-lowest)); }
+.box { width: 100%; max-width: 420px; background: var(--mat-sys-surface); border-radius: 16px; padding: 32px; box-shadow: var(--mat-sys-level2); }
+.logo { display: flex; align-items: center; gap: 8px; color: var(--mat-sys-primary); font: var(--mat-sys-title-large); margin-bottom: 8px; }
+h1 { font: var(--mat-sys-headline-small); margin: 8px 0 20px; }
+form { display: flex; flex-direction: column; gap: 14px; }
+.actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.message { padding: 12px; border-radius: 8px; background: var(--mat-sys-surface-container); }
+.message.error { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }

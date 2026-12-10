@@ -1,0 +1,66 @@
+<div class="page">
+  <div class="page-header">
+    <h1>Documents</h1>
+    @if (auth.has('document:upload')) {
+      <button mat-flat-button (click)="upload()"><mat-icon>upload</mat-icon>Ajouter un document</button>
+    }
+  </div>
+
+  <div class="filters">
+    <mat-form-field class="grow-field">
+      <mat-label>Rechercher</mat-label>
+      <input matInput [(ngModel)]="query.q" (ngModelChange)="searchSoon()" placeholder="Titre, description…" />
+      <mat-icon matSuffix>search</mat-icon>
+    </mat-form-field>
+    <mat-form-field>
+      <mat-label>Catégorie</mat-label>
+      <mat-select [(ngModel)]="query.category" (selectionChange)="search()">
+        <mat-option value="">Toutes</mat-option>
+        @for (c of categories() ?? []; track c.code) { <mat-option [value]="c.code">{{ c.name }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    @if (auth.has('document:read:restricted')) {
+      <mat-form-field>
+        <mat-label>Visibilité</mat-label>
+        <mat-select [(ngModel)]="query.visibility" (selectionChange)="search()">
+          <mat-option value="">Toutes</mat-option>
+          <mat-option value="PUBLIC">Public</mat-option>
+          <mat-option value="RESTRICTED">Restreint</mat-option>
+        </mat-select>
+      </mat-form-field>
+    }
+  </div>
+
+  <div class="card" style="padding:0">
+    <table mat-table [dataSource]="page()?.content ?? []" class="full">
+      <ng-container matColumnDef="title">
+        <th mat-header-cell *matHeaderCellDef>Titre</th>
+        <td mat-cell *matCellDef="let d">
+          <div>{{ d.title }}</div>
+          <div class="muted small">{{ d.currentVersion.filename }} · v{{ d.currentVersion.number }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="category">
+        <th mat-header-cell *matHeaderCellDef>Catégorie</th>
+        <td mat-cell *matCellDef="let d">{{ d.category.name }}</td>
+      </ng-container>
+      <ng-container matColumnDef="visibility">
+        <th mat-header-cell *matHeaderCellDef>Visibilité</th>
+        <td mat-cell *matCellDef="let d">{{ visibilityLabel(d) }}@if (d.departmentCode) { · {{ d.departmentCode }} }</td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Assistant</th>
+        <td mat-cell *matCellDef="let d"><app-chip [tone]="tone(d)">{{ indexingLabel(d) }}</app-chip></td>
+      </ng-container>
+      <ng-container matColumnDef="updated">
+        <th mat-header-cell *matHeaderCellDef>Mis à jour</th>
+        <td mat-cell *matCellDef="let d">{{ d.updatedAt | date: 'shortDate' }}</td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let d; columns: columns" class="clickable" (click)="open(d)"></tr>
+    </table>
+    @if (page() && !page()!.content.length) { <div class="empty">Aucun document.</div> }
+    <mat-paginator [length]="page()?.totalElements ?? 0" [pageIndex]="query.page" [pageSize]="query.size"
+                   [pageSizeOptions]="[20, 50, 100]" (page)="paginate($event)" />
+  </div>
+</div>

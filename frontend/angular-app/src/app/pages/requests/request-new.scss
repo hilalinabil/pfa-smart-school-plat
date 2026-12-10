@@ -1,0 +1,8 @@
+.step { font: var(--mat-sys-title-medium); margin: 16px 0 8px; }
+.types { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.type { text-align: left; cursor: pointer; font: inherit; color: inherit; display: flex; flex-direction: column; gap: 6px; }
+.type:hover { box-shadow: var(--mat-sys-level1); }
+.type.selected { border: 2px solid var(--mat-sys-primary); background: var(--mat-sys-primary-container); }
+.label { font: var(--mat-sys-title-small); }
+.req { color: var(--mat-sys-tertiary); }
+.details { max-width: 760px; }

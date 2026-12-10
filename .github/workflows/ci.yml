@@ -1,5 +1,5 @@
 # Continuous integration: builds every Java module and runs all tests (same command as locally),
-# and runs the Python AI context tests (services/ai-service).
+# runs the Python AI context tests (services/ai-service) and the Angular application tests and build.
 # Testcontainers starts PostgreSQL and Kafka in Docker, which GitHub's Ubuntu runners provide.
 name: CI
 
@@ -74,3 +74,33 @@ jobs:
 
       - name: Check that the image builds
         run: docker build -q -t ai-service:ci .
+
+  frontend:
+    name: Angular application (unit tests, production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend/angular-app
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js 22 (same as the Dockerfile)
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/angular-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run unit tests (Vitest)
+        run: npx ng test --watch=false
+
+      - name: Production build
+        run: npx ng build
+
+      - name: Check that the Nginx image builds
+        run: docker build -q -t nginx-frontend:ci .
